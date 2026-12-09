@@ -1,0 +1,110 @@
+// @description Resets GeoServer prefixed service names and stored-query ID markup.
+// @patches GeoServer before 2.27.7, 2.28.6, 3.0.2
+// @cve CVE-2026-129243, CVE-2026-120705
+// @severity high
+// @tags geoserver, wfs, xxe, java
+// @knob port  The port to guard.
+// @knob strict  1: also reset chunked, compressed and multipart requests.
+//
+// Upgrade to GeoServer 2.27.7, 2.28.6 or 3.0.2.
+//
+// Two steps of one chain, both in CISA KEV, both open to a caller with no
+// account. The chain's other steps (CVE-2026-129244, CVE-2026-129245,
+// CVE-2026-129242) are not matched here: they follow from these two.
+//
+// CVE-2026-129243. A `service` parameter with a prefix, `service=x/WFS`, is
+// run as WFS, but service security looks for a rule about `x/WFS`, finds none
+// and lets the operation through: anyone may create and drop stored queries.
+// GeoServer's advisory says to block a `service` holding a slash, in the
+// query string or in the `service` attribute of an XML request; this is that.
+//
+// CVE-2026-120705. The built-in stored query GetFeatureById pastes its `ID`
+// parameter into `<fes:ResourceId rid = '${ID}'/>` unescaped and parses the
+// result with no entity resolver, so an ID that closes the attribute and adds
+// an `xi:include` reads a local file or fetches a URL. It needs a `<` in the
+// ID, and a feature's id (`states.1`) has none.
+//
+//   geoserver_service_prefix    a `service` parameter whose value holds a
+//                               slash (or %2F) or a raw `?`, or runs 24 bytes
+//                               without one; in an XML body, a `service`
+//                               attribute holding a slash or any `&`
+//                               reference, or longer than 16 bytes
+//   geoserver_stored_query_id   an `ID` parameter holding `<` (or %3C) or a
+//                               raw `?`, or 200 bytes long
+//   geoserver_stored_query_xml  an XML body with a `StoredQuery` element:
+//                               the same query called by POST, where the ID
+//                               can be written as entities or CDATA
+//   geoserver_form_field        a multipart field named `service` or `id`:
+//                               GeoServer reads form fields as parameters
+//   geoserver_xml_encoding      a body that opens as UTF-16, UCS-4 or EBCDIC,
+//                               which GeoServer reads as XML and these rules
+//                               cannot
+//   geoserver_encoding          with `strict` set: any request with a
+//                               Transfer-Encoding or Content-Encoding header,
+//                               or a multipart body
+//
+// The length limits are there because a match longer than the 256 bytes the
+// window keeps can be split: padding in front of the slash or the `<` meets
+// the limit before it gets that far.
+//
+// What it costs. Calling a stored query by POST with an XML body stops
+// working, for every stored query and with any ID; by GET or as a form it
+// still works with an ID free of `<` and `?`. An `ID` parameter of 200 bytes
+// or more is reset on any service, which a CSW GetRecordById for a long list
+// of records reaches. XML request bodies must be UTF-8 or another encoding
+// that keeps ASCII as it is. An upload whose first byte is zero is reset. A
+// WFS transaction that writes the text ` service="a/b"` into a feature is
+// reset. Workspace and layer names are not affected: GeoServer takes those
+// from the path, and `service` is only ever WFS, WMS, WCS, WPS, CSW or WMTS.
+//
+// Not covered. A request body sent chunked or compressed can hide any of
+// these from a byte match, and a multipart field's name can be written as an
+// RFC 2047 encoded word: set `strict` to reset all three, at the cost of the
+// admin console's file uploads and of clients that stream their POSTs. A
+// stored query created before the policy was applied stays: look in the data
+// directory's `wfs/query` and `workspaces/*/wfs/query` for ones you did not
+// write. Restricting WFS to signed-in users in service security, the
+// advisory's other mitigation, is not something a packet filter can do.
+//
+// Checked against GeoServer's source at 2.27.6, not a running server:
+// parameter names are matched in any case and percent-decoded by the servlet
+// container, so each letter of `service` and `id` is matched in either form;
+// form bodies and multipart fields are read as parameters alongside the
+// query string; the `service` attribute is read from the first element of an
+// XML body by that exact lower-case name; the service is chosen by what
+// follows the first slash; and the encodings named above are the ones its
+// XmlCharsetDetector recognises from a body's first four bytes. GeoServer
+// itself was not run, and no exploit was sent to anything.
+//
+// Plaintext HTTP/1 only: put it behind the TLS terminator.
+nocase;
+// Reassembly follows port 8080 only. With the `port` knob set to anything
+// else, packets are judged one at a time and a signature split across two is
+// missed: to guard another port properly, change the number here as well.
+reassemble 8080;
+// A request line ends ` HTTP/1.1`, which puts a slash after a last parameter
+// `service=WFS`: a slash followed by `1` is therefore left alone. GeoServer
+// picks the service from what follows the first slash, and none starts with 1.
+regex service_kvp = "[?&\n](s|%73|%53)(e|%65|%45)(r|%72|%52)(v|%76|%56)(i|%69|%49)(c|%63|%43)(e|%65|%45)=([^?&#/\r\n]{0,23}((/|%2f)[^1]|\?)|[^?&#/\r\n]{24})";
+regex service_xml = "(?-i)[ \t\r\n]service([ \t\r\n]{5}|[ \t\r\n]{0,4}=([ \t\r\n]{5}|[ \t\r\n]{0,4}[\"']([^\"'/&]{0,15}[/&]|[^\"'/&]{16})))";
+regex id_kvp = "[?&\n](i|%69|%49)(d|%64|%44)=([^?&#\r\n]{0,199}(<|%3c|\?)|[^?&#\r\n]{200})";
+regex stored_xml = "(?-i)[<:]StoredQuery[ \t\r\n/>]";
+regex field = "[; \t]name[ \t]*=[ \t]*[\"']?(service|id)[\"']?[;\r\n \t]";
+regex encoding = "\n((content|transfer)-encoding[ \t]*:|content-type[ \t]*:[ \t]*multipart/)";
+pattern wide_nul = "\r\n\r\n\0", wide_lt = "\r\n\r\n<\0", wide_le = "\r\n\r\n\xff\xfe", wide_be = "\r\n\r\n\xfe\xff", wide_ebcdic = "\r\n\r\n\x4c\x6f\xa7\x94";
+filter {
+  if (proto != 6) decide pass;
+  if (dport != knob("port") ?? 8080) decide pass;
+  let strict = knob("strict") ?? 0;
+  mask m = scan(payload, 4096);
+  if (any(m, service_kvp)) decide rst("geoserver_service_prefix", 0);
+  if (any(m, service_xml)) decide rst("geoserver_service_prefix", 0);
+  if (any(m, id_kvp)) decide rst("geoserver_stored_query_id", 0);
+  if (any(m, stored_xml)) decide rst("geoserver_stored_query_xml", 0);
+  if (any(m, field)) decide rst("geoserver_form_field", 0);
+  if (m & (wide_nul | wide_lt | wide_le | wide_be | wide_ebcdic)) decide rst("geoserver_xml_encoding", 0);
+  if (any(m, encoding)) {
+    if (strict != 0) decide rst("geoserver_encoding", 0);
+  }
+  decide pass;
+}
