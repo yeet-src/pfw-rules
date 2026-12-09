@@ -35,6 +35,7 @@ pick the one for the thing you cannot upgrade yet.
 | Plex Media Server | `apps/plex-timeline-protocol.pfc` |
 | ONLYOFFICE Document Server | `apps/onlyoffice-encrypted-upload.pfc` |
 | AhsayCBS | `apps/ahsaycbs-update-receivers.pfc` |
+| FreeSWITCH with inbound SIP chat enabled | `apps/freeswitch-sip-message.pfc` |
 | ProFTPD with mod_copy | `ftp/proftpd-mod-copy.pfc` |
 | a Linux NFS server (nfsd) on a kernel without the November 2026 fixes | `apps/nfsd-session-cache.pfc` |
 | Nextcloud with the built-in Collabora server | `apps/nextcloud-builtin-code.pfc` |
@@ -74,6 +75,7 @@ One product, one endpoint, one bug.
 | [`apps/onlyoffice-encrypted-upload.pfc`](apps/onlyoffice-encrypted-upload.pfc) | ONLYOFFICE Document Server 5.1.5–5.6.2. CVE-2021-3199. In CISA KEV. | Uploads that begin `ENCRYPTED;` and then name anything but a file extension; with `strict` set, compressed and chunked request bodies as well. | 80 |
 | [`apps/nfsd-session-cache.pfc`](apps/nfsd-session-cache.pfc) | The Linux kernel's NFS server serving NFSv4.1 or 4.2, from 3.16 until 5.10.275, 5.15.226, 6.1.193, 6.6.163, 6.12.117, 6.18.61 and 7.3.2. CVE-2026-99362 (NFS2ROOT). | NFSv4.1 sessions whose CREATE_SESSION asks for a cached reply under 2560 bytes, wherever in a COMPOUND it stands (Linux's client asks for 7584, and nfsd keeps at most 2128); calls sent as several RPC fragments, or with a credential over 400 bytes. | 2049 |
 | [`apps/ahsaycbs-update-receivers.pfc`](apps/ahsaycbs-update-receivers.pfc) | AhsayCBS up to 9.15.2.69 and 10.3.4.44. CVE-2026-105134. In CISA KEV. | Requests that name `UpdateReceivers`, the replication endpoint the exploit chain ends in. | 80 |
+| [`apps/freeswitch-sip-message.pfc`](apps/freeswitch-sip-message.pfc) | FreeSWITCH through 1.11.2 with inbound SIP chat enabled. CVE-2026-116779. In CISA KEV. | Resets plaintext TCP and drops UDP carrying SIP MESSAGE to a SIP URI. | 5060 |
 | [`apps/grafana-secrets.pfc`](apps/grafana-secrets.pfc) | Grafana before 13.3.2, 13.2.7, 13.1.11, 13.0.14, 12.4.16. CVE-2026-107561, CVE-2026-88960; Grafana has not said which ID is which fix, so both are covered. | Any request carrying a `login_error` cookie, which `/login` decrypted and displayed; tests of a saved contact point, which could carry its stored secrets elsewhere. | 3000 |
 | [`apps/vite-virtual-modules.pfc`](apps/vite-virtual-modules.pfc) | Network-exposed Vite dev servers: 6 before 6.4.6, 7 before 7.3.8, and affected 8.x branches (see policy). CVE-2026-140097. | GET or HEAD for the two unsafe `/@id/` virtual module IDs. This can stop development pages that import them. | 5173 |
 | [`apps/unrealircd-label.pfc`](apps/unrealircd-label.pfc) | UnrealIRCd 6.0.0–6.2.7 on a plaintext IRC client listener. CVE-2026-114713. In CISA KEV. | IRC commands with a backslash escape in a `label` message tag. Benign escaped labels also stop. | 6667 |
