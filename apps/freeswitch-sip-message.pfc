@@ -1,0 +1,36 @@
+// @description Blocks inbound SIP MESSAGE on the guarded port.
+// @patches FreeSWITCH 1.11.2 and earlier with inbound SIP chat enabled
+// @cve CVE-2026-116779
+// @severity critical
+// @tags freeswitch, sip, rce
+// @knob port  The plaintext SIP port to guard.
+//
+// Upgrade to FreeSWITCH 1.11.3 or later. SignalWire's workaround for
+// profiles that can dispense with inbound chat is enable-chat=false.
+//
+// freeswitch_message resets TCP carrying the MESSAGE method token and
+// drops UDP datagrams carrying it. This blocks ordinary SIP instant
+// messages too. INVITE, REGISTER and OPTIONS pass unless another part
+// of the packet or stream contains the matching text.
+//
+// FreeSWITCH was not run here. The method comes from SignalWire's
+// GHSA-mg63-h38w-8p9p. Test targets use SIP request-line grammar from
+// RFC 3261 and the MESSAGE method from RFC 3428.
+//
+// The scan looks for the method and a SIP URI scheme anywhere in the
+// window, so matching text in headers or bodies can also trip it.
+// It covers sip: and sips: targets. Other URI schemes, encrypted SIP,
+// and bytes outside the scan window are outside its coverage.
+// Reassembly follows 5060. Change this line as well as the port knob
+// when guarding another profile if TCP reassembly is needed.
+reassemble 5060;
+regex message = "MESSAGE [sS][iI][pP][sS]?:";
+filter {
+  if (dport != knob("port") ?? 5060) decide pass;
+  if (proto != 6 && proto != 17) decide pass;
+  if (scan(payload, 4096) & message) {
+    if (proto == 17) decide drop("freeswitch_message");
+    decide rst("freeswitch_message", 0);
+  }
+  decide pass;
+}
