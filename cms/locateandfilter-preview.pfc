@@ -1,0 +1,42 @@
+// @description Resets requests for LocateAndFilter's preview script.
+// @patches LocateAndFilter for WordPress through 1.7.1
+// @cve CVE-2026-116625
+// @severity critical
+// @tags wordpress, locateandfilter, php, rce
+// @knob port  The port to guard.
+//
+// An unauthenticated request to the plugin's preview script can write
+// attacker-controlled input to a cache file, which a second request to its
+// getMarkers AJAX action can execute. The preview script's nonce check is
+// commented out. Reset every request for that script, regardless of method:
+//
+//   locateandfilter_preview  a request whose path names
+//                            locate-and-filter-preview.php
+//
+// The filename is matched even with percent-encoded characters, a preceding
+// installation path, or trailing path info. This also prevents legitimate map
+// previews in the editor; normal map requests are not intentionally blocked.
+// Wordfence's CVE record describes the two-request chain; the plugin source
+// shows that the preview script calls generateJSON with the submitted data.
+// https://github.com/CVEProject/cvelistV5/blob/main/cves/2026/116xxx/CVE-2026-116625.json
+// https://github.com/bigcatcode/locateandfilter/blob/61ef9ea3a105a109b254f3ba00358bfb743960be/admin/partials/locate-and-filter-preview.php
+//
+// This only blocks the direct preview-script entry point, not other ways to
+// write or execute a cache file. It does not remove a cache file already
+// planted, or repair a compromised site. Remove the vulnerable plugin or
+// install a fixed release when available, and investigate any compromise.
+// Server rewrites, aliases and alternative entry points have not been checked.
+// A path longer than 256 bytes laid across a reassembly window move is not
+// seen. Plaintext HTTP/1 only: put it behind the TLS terminator.
+//
+// Reassembly follows port 80 only. With the `port` knob set to anything
+// else, packets are judged one at a time and a signature split across two is
+// missed: to guard another port properly, change the number here as well.
+reassemble 80;
+regex preview = "[A-Z]+ [^ ?\r\n]*(l|%6[cC])(o|%6[fF])(c|%63)(a|%61)(t|%74)(e|%65)(-|%2[dD])(a|%61)(n|%6[eE])(d|%64)(-|%2[dD])(f|%66)(i|%69)(l|%6[cC])(t|%74)(e|%65)(r|%72)(-|%2[dD])(p|%70)(r|%72)(e|%65)(v|%76)(i|%69)(e|%65)(w|%77)(\.|%2[eE])(p|%70)(h|%68)(p|%70)( |/|%2[fF]|\?)";
+filter {
+  if (proto != 6) decide pass;
+  if (dport != knob("port") ?? 80) decide pass;
+  if (scan(payload, 4096) & preview) decide rst("locateandfilter_preview", 0);
+  decide pass;
+}
