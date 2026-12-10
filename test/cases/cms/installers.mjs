@@ -4,6 +4,7 @@ export const port = 80;
 
 export default function ({ f, run, stream, req, get, post }) {
   const web = { dport: port };
+  run(f, "CVE-2026-136716 installer request", post("/core/install.php", "Content-Type: application/x-www-form-urlencoded\r\n", "langcode=en"), "rst(cms_installer)", web);
   for (const t of ["/core/install.php", "/core/install.php?rewrite=ok&langcode=en", "//core//install.php", "/core/./install.php", "/core/x/../install.php", "/x/../core/install.php",
     "/core/%69nstall.php", "/core/install%2ephp", "/core/install%2Ephp", "/core/install.ph%70", "/core/%2e/install.php", "/core/install.php/", "/core/install.php/extra/path", "http://example.test/core/install.php",
     "/install.php", "/wp-admin/install.php", "/wp-admin/install.php?step=1", "/blog/wp-admin/install.php"])
