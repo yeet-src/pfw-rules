@@ -86,7 +86,7 @@ One product, one endpoint, one bug.
 
 | policy | shields | what it resets | port |
 |---|---|---|---|
-| [`cms/installers.pfc`](cms/installers.pfc) | Drupal before 10.6.22, 11.3.22, 11.4.13 (CVE-2026-132165) and WordPress before 7.1.4 (CVE-2026-119977). Both in CISA KEV. | Requests for `install.php`, and for anything under `/wp-content/upgrade/`. | 80 |
+| [`cms/installers.pfc`](cms/installers.pfc) | Drupal before 10.6.23, 11.3.23, 11.4.14 (CVE-2026-132165, CVE-2026-136716) and WordPress before 7.1.4 (CVE-2026-119977). All in CISA KEV. | Requests for `install.php`, and for anything under `/wp-content/upgrade/`. | 80 |
 | [`cms/php-object-injection.pfc`](cms/php-object-injection.pfc) | WordPress plugins and other PHP code that unserializes request data: Simple Shopping Cart (CVE-2026-131782), APCu Manager (CVE-2026-131754), and the class of bug. | A serialized PHP object (`O:n:"` or `C:n:"`), raw, percent-encoded or base64. | 80 |
 
 ### Runtimes
@@ -188,7 +188,7 @@ The cases come from running the real software and recording what it accepts:
 | policy | checked against |
 |---|---|
 | `confluence-remote-api`, `roller-xmlrpc`, `tomcat-strict-path` | Tomcat 9.0: which path spellings reach the same servlet. Confluence and Roller themselves were not run. |
-| `installers`, `nextcloud-builtin-code` | Apache 2.4 with mod_php, which the official Drupal, WordPress and Nextcloud images run: which path spellings execute a PHP file. None of the three products was run, and nginx with PHP-FPM was not checked. The WordPress half follows CISA's and Wordfence's description; the vendor names no path. |
+| `installers`, `nextcloud-builtin-code` | Apache 2.4 with mod_php, which the official Drupal, WordPress and Nextcloud images run: which path spellings execute a PHP file. None of the three products was run, and nginx with PHP-FPM was not checked. For CVE-2026-136716, compared Drupal 11.4.13 and 11.4.14 installer source. The WordPress half follows CISA's and Wordfence's description; the vendor names no path. |
 | `gpustack-real-ip` | uvicorn, the server GPUStack runs on: which spellings of a header line reach the application. GPUStack was not run. |
 | `php2shell`, `php-object-injection` | PHP 8.3 under Apache 2.4: which multipart spellings its parser accepts, and which strings `unserialize()` builds an object from, by which transport. |
 | every policy | A recorded admin session on a real WordPress 7.1.5 (login, settings, a post written and edited, an upload, a comment): 25 requests, none reset by any policy. |

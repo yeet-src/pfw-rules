@@ -1,12 +1,12 @@
 // @description Resets requests for install.php and for WordPress's upgrade staging directory.
-// @patches Drupal before 10.6.22, 11.3.22, 11.4.13; WordPress before 7.1.4
-// @cve CVE-2026-132165, CVE-2026-119977
+// @patches Drupal before 10.6.23, 11.3.23, 11.4.14; WordPress before 7.1.4
+// @cve CVE-2026-132165, CVE-2026-136716, CVE-2026-119977
 // @severity critical
 // @tags drupal, wordpress, php, rce
 // @knob port  The port to guard.
 //
-// Two bugs with one cure. Drupal's installer can be driven to reinstall a
-// live site (SA-CORE-2026-017, exploited since 19 November 2026). WordPress
+// Drupal's installer can be driven to reinstall a
+// live site (SA-CORE-2026-017 and its follow-up SA-CORE-2026-019). WordPress
 // unpacks a core upgrade into a predictable, web-served directory, and for
 // the length of the upgrade the staged copy's own installer answers there.
 // Neither path has any business being requested on a site that is running:
@@ -28,6 +28,10 @@
 // The WordPress half rests on CISA's and Wordfence's descriptions of the bug
 // (web-accessible staging paths, a staged installer); the vendor names no
 // path. The Drupal half is the vendor's own: secure the installer.
+//
+// Drupal 11.4.13 and 11.4.14 source: core/install.php is the entry
+// point. The fix in core/includes/install.core.inc adds an installer
+// state check without moving the endpoint. Neither Drupal tag was run.
 //
 // The cost: the installers stop working, so apply it after the site is
 // installed. A WordPress upgrade itself is not affected; it does not fetch
