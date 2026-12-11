@@ -29,6 +29,7 @@ pick the one for the thing you cannot upgrade yet.
 | Confluence Data Center | `apps/confluence-remote-api.pfc` |
 | Grafana before 13.3.2, 13.2.7, 13.1.11, 13.0.14 or 12.4.16 | `apps/grafana-secrets.pfc` |
 | a network-exposed Vite 6, 7 or 8 dev server | `apps/vite-virtual-modules.pfc` |
+| UnrealIRCd 6 on a plaintext IRC client port | `apps/unrealircd-label.pfc` |
 | Apache Roller | `apps/roller-xmlrpc.pfc` |
 | Struts 2 with Dynamic Method Invocation on | `runtimes/struts-method-prefix.pfc` |
 | Plex Media Server | `apps/plex-timeline-protocol.pfc` |
@@ -75,6 +76,7 @@ One product, one endpoint, one bug.
 | [`apps/ahsaycbs-update-receivers.pfc`](apps/ahsaycbs-update-receivers.pfc) | AhsayCBS up to 9.15.2.69 and 10.3.4.44. CVE-2026-105134. In CISA KEV. | Requests that name `UpdateReceivers`, the replication endpoint the exploit chain ends in. | 80 |
 | [`apps/grafana-secrets.pfc`](apps/grafana-secrets.pfc) | Grafana before 13.3.2, 13.2.7, 13.1.11, 13.0.14, 12.4.16. CVE-2026-107561, CVE-2026-88960; Grafana has not said which ID is which fix, so both are covered. | Any request carrying a `login_error` cookie, which `/login` decrypted and displayed; tests of a saved contact point, which could carry its stored secrets elsewhere. | 3000 |
 | [`apps/vite-virtual-modules.pfc`](apps/vite-virtual-modules.pfc) | Network-exposed Vite dev servers: 6 before 6.4.6, 7 before 7.3.8, and affected 8.x branches (see policy). CVE-2026-140097. | GET or HEAD for the two unsafe `/@id/` virtual module IDs. This can stop development pages that import them. | 5173 |
+| [`apps/unrealircd-label.pfc`](apps/unrealircd-label.pfc) | UnrealIRCd 6.0.0–6.2.7 on a plaintext IRC client listener. CVE-2026-114713. In CISA KEV. | IRC commands with a backslash escape in a `label` message tag. Benign escaped labels also stop. | 6667 |
 
 ### AI tooling
 
@@ -208,6 +210,7 @@ The cases come from running the real software and recording what it accepts:
 | `ahsaycbs-update-receivers` | Nothing but the advisories, which name the path, and Tomcat 9.0 for its spellings. AhsayCBS is commercial and was not run. |
 | `grafana-secrets` | Grafana 13.3.1 itself: which `Cookie` header spellings Go's `Request.Cookie` reads a named cookie from, and which spellings of the receiver test route reach its handler. Percent-encoding anywhere in the route does; `//`, `/./` and a trailing slash do not. |
 | `vite-virtual-modules` | Vite 6.4.5, 7.3.7 and 8.3.6 request and resolver source, plus the escaping fix in e5f23b6; harmless requests to fixed Vite 6.4.6, 7.3.8 and 8.3.7 on localhost, including each ID, encoded bytes, a 300-byte base path and nearby refused paths. Vite 8's Rolldown binary fix and affected releases were not run. |
+| `unrealircd-label` | The IRC tag parser and labeled-response module at the last affected commit 59546a2 and fix 05b5f5f: a forbidden decoded delimiter needs a backslash on the wire. Interpreter cases use benign unknown escapes only. The fixed server was not run: its download host did not resolve here, and this machine has neither a C compiler nor make. |
 | `nfsd-session-cache` | The kernel's own NFS client and server, Linux 6.10 and the runner's kernel in CI: two real mounts, vers=4.1 and 4.2, recorded on their way to nfsd. The client's CREATE_SESSION asks for 7584 bytes, as one fragment with an empty tag; nfsd reads a call in two fragments, a tag of 128 bytes and a credential of 800. On Linux 6.12, mounts through a loopback the policy was enforcing on: 64 MB written and read back, nothing reset but the calls sent to be. No affected kernel was attacked and no other vendor's client was run. |
 | `h2c` | nginx 1.27 and httpd 2.4.71 with cleartext HTTP/2 enabled. |
 | `quic` | The QUIC Initial packet a real curl sends with `--http3-only`. That a refused client falls back to TCP was not tested. |

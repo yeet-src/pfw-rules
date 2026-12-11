@@ -1,0 +1,52 @@
+// @description Resets IRC commands with a backslash in a label tag value.
+// @patches UnrealIRCd 6.0.0 to 6.2.7 on plaintext IRC client ports
+// @cve CVE-2026-114713
+// @severity high
+// @tags irc, unrealircd, injection
+// @knob port  The plaintext IRC client port to guard.
+//
+// Upgrade to UnrealIRCd 6.2.7.1 or apply hot-patch bundle-20261107.
+// This guards the client-to-server entry point on a plaintext IRC listener.
+// The bug matters on a network of linked servers: an escaped delimiter in
+// a client's labeled-response tag can be echoed into a server reply.
+//
+// unrealircd-6.2.7.1's fix 05b5f5f rejects a decoded label containing
+// space, semicolon, backslash, CR or LF. In the last affected source at
+// 59546a2, src/modules/message-tags.c splits raw tags at semicolons and
+// the first space, then unescapes \\:, \\s, \\r, \\n and \\\\. Thus a
+// forbidden delimiter inside the label requires a raw backslash. The rule
+// resets any such backslash, also benign unknown escapes such as \\z.
+//
+// A label can be the first tag after @ or a later tag after a semicolon.
+// The parser unescapes tag names too: l\\abel and label name the same
+// handler. The regex allows a backslash before any letter of label, but
+// requires the value to contain its own backslash. Case is significant.
+// CLIENT_TAG_SIZE_LIMIT is 4094; a client label over 64 decoded bytes is
+// rejected. The entire accepted label value is under 256 raw bytes.
+// There is no URL, form, JSON, percent-decoding or body charset on this
+// plaintext IRC port. IRC commands can be split across TCP segments.
+//
+// Checked against src/parse.c, src/modules/message-tags.c and
+// src/modules/labeled-response.c at 59546a2 and fix 05b5f5f. The official
+// download host did not resolve here, and this machine lacks a C compiler
+// and make, so no UnrealIRCd release was run. No malicious label was sent.
+//
+// Cost: IRC clients using a backslash escape inside a label, even benign
+// \\z, lose that connection. A chat message literally quoting a tag with a
+// backslash value can also be reset. Normal alphanumeric labels and ordinary
+// IRC commands pass. A label sent without CAP negotiation may also be reset
+// although the server would ignore it.
+//
+// Not covered: TLS IRC, masked WebSocket clients, or a server-to-server link
+// with a malicious peer. Deploy on every exposed plaintext IRC client
+// listener and patch every linked server.
+// Reassembly follows port 6667 only; changing the knob alone does not move
+// reassembly to a different port.
+reassemble 6667;
+regex unsafe_label = "[@;](l|\\l)(a|\\a)(b|\\b)(e|\\e)(l|\\l)=[^ ;\r\n]*\\";
+filter {
+  if (proto != 6) decide pass;
+  if (dport != knob("port") ?? 6667) decide pass;
+  if (scan(payload, 4096) & unsafe_label) decide rst("unrealircd_label_escape", 0);
+  decide pass;
+}
