@@ -175,8 +175,16 @@ jobs:
             proftpd -v
             exec proftpd -n'
 
-      - name: Which spellings of the method prefix Struts reads
-        run: node test/real/struts.mjs 8080
+      # The scripts that fuzz run the policy in pfw-core's interpreter, which
+      # needs no build. This is pfw-core as it is today, not the commit pfw
+      # pins: the job above tests that one.
+      - uses: actions/checkout@v5
+        with:
+          repository: yeet-src/pfw-core
+          path: pfw-core
+
+      - name: Which spellings of the method prefix Struts reads, and 4000 more against the policy
+        run: PFW_CORE="$PWD/pfw-core" node test/real/struts.mjs 8080
 
       - name: Which spellings of SITE CPFR ProFTPD takes
         run: |

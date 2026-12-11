@@ -139,6 +139,26 @@ docker run -d -p 8080:8080 vulhub/struts2:2.3.28 && node test/real/struts.mjs 80
 sudo node test/real/nfs.mjs 2049   # Linux, with nfsd exporting an fsid=0 directory to 127.0.0.1, `insecure`
 ```
 
+A script can also put spellings nobody thought of to its server.
+`test/real/fuzz.mjs` makes a few thousand from the plain name, by a
+generator with a seed: letters in the other case, percent-encoded once and
+twice, with a plus, a space, a semicolon or a NUL before them, doubled,
+dropped. `differ` sends each to the server and runs the same spelling
+through the policy in pfw-core's interpreter. One the server reads and the
+policy passes is a way round the policy, and fails the script.
+`test/real/struts.mjs` does this for the `method:` prefix, in a query, a
+form body and a multipart field name:
+
+```sh
+PFW_CORE=../pfw-core node test/real/struts.mjs 8080             # FUZZ=0 leaves it out; SEED and FUZZ change the run
+# fuzz runtimes/struts-method-prefix.pfc: seed 20261211, sent 4000, the server read 47, of which the policy reset 47 and missed 0; reset though not read 86
+```
+
+The server is asked with something harmless (for Struts, a method the action
+does not have) and the policy is shown the same spelling carrying what it
+exists to reset. Most of what the generator makes no server reads; the line
+says how many it did, which is how much was tested.
+
 None of this is a run of an exploit against a vulnerable build. It shows that
 a policy resets the request shapes the software accepts and the advisory
 describes; it does not show that no other shape reaches the bug.
