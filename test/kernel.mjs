@@ -22,7 +22,7 @@ const root = new URL("../", import.meta.url);
 /* Each policy is tested on its own default port, because that is the port its
  * `reassemble N;` follows. Ports below 1024 need root, or a namespace where
  * net.ipv4.ip_unprivileged_port_start is 0, which in-namespace.sh sets. */
-const PORTS = {"ai/litellm-guardrails.pfc": 4000, "ai/monai-label.pfc": 8000, "apps/confluence-remote-api.pfc": 8090, "apps/roller-xmlrpc.pfc": 8080, "cms/php-object-injection.pfc": 80, "http/crawlers.pfc": 80, "http/h2c.pfc": 80, "runtimes/aspnet-anticsrf.pfc": 80, "runtimes/log4shell.pfc": 8080, "runtimes/php2shell.pfc": 80, "runtimes/tomcat-strict-path.pfc": 8080, "tls/legacy-clients.pfc": 443,
+const PORTS = {"ai/litellm-guardrails.pfc": 4000, "ai/monai-label.pfc": 8000, "apps/confluence-remote-api.pfc": 8090, "apps/roller-xmlrpc.pfc": 8080, "apps/vite-virtual-modules.pfc": 5173, "cms/php-object-injection.pfc": 80, "http/crawlers.pfc": 80, "http/h2c.pfc": 80, "runtimes/aspnet-anticsrf.pfc": 80, "runtimes/log4shell.pfc": 8080, "runtimes/php2shell.pfc": 80, "runtimes/tomcat-strict-path.pfc": 8080, "tls/legacy-clients.pfc": 443,
   "apps/plex-timeline-protocol.pfc": 32400, "runtimes/struts-method-prefix.pfc": 8080, "apps/ahsaycbs-update-receivers.pfc": 80, "ftp/proftpd-mod-copy.pfc": 21, "apps/nfsd-session-cache.pfc": 2049, "apps/onlyoffice-encrypted-upload.pfc": 80, "apps/grafana-secrets.pfc": 3000, "runtimes/react2shell.pfc": 3000, "runtimes/ruby2shell.pfc": 3000};
 let PORT = 0;
 const only = process.argv.slice(2);
@@ -149,6 +149,19 @@ try {
     await blocked("after 20 kB of chat on the connection", [...segs(chat(pad(20_000))), `POST /guardrails/test_custom_code HTTP/1.1\r\nHost: t\r\n\r\n`]);
   });
 
+  await withPolicy("apps/vite-virtual-modules.pfc", {}, async () => {
+    await carried("ordinary Vite pages and modules", [get("/"), get("/src/main.js"), get("/@vite/client"), get("/@id/virtual:example")]);
+    await carried("POST to the same virtual ID, which Vite refuses", [`POST /@id/__vite-browser-external:foo HTTP/1.1\r\nHost: t\r\nContent-Length: 0\r\n\r\n`]);
+    await carried("a 300 kB upload", segs(upload(300_000)));
+    await blocked("browser-external virtual ID", [get("/@id/__vite-browser-external:foo")]);
+    await blocked("optional-peer virtual ID", [get("/@id/__vite-optional-peer-dep:foo:bar:false")]);
+    await blocked("the name split across three TCP segments", ["GET /@id/__vite-brow", "ser-ex", "ternal:foo HTTP/1.1\r\nHost: t\r\n\r\n"]);
+    await blocked("percent-encoded name split across TCP segments", ["GET /@%69d/__%76ite-browser-exter", "n%61l:foo HTTP/1.1\r\nHost: t\r\n\r\n"]);
+    await blocked("the name 300 bytes into a configured base path", [`GET /${pad(300)}/@id/__vite-browser-external:foo HTTP/1.1\r\nHost: t\r\n\r\n`]);
+    await blocked("the padded path split before the name", [`GET /${pad(300)}/@id/__vite-`, "optional-peer-dep:foo:bar:false HTTP/1.1\r\nHost: t\r\n\r\n"]);
+    await blocked("after 12 kB of ordinary requests", [...Array.from({ length: 30 }, (_, i) => get(`/src/module-${i}.js`, `X-Pad: ${pad(350)}\r\n`)), get("/@id/__vite-browser-external:foo")]);
+  });
+
   await withPolicy("runtimes/tomcat-strict-path.pfc", {}, async () => {
     await carried("ordinary pages, odd characters only in queries", [get("/display/ENG/Runbook"), get("/files/My%20Report.pdf"), get("/search?q=a;b&next=/x/../y&e=%41")]);
     await carried("a 300 kB upload", segs(upload(300_000)));
@@ -194,6 +207,7 @@ try {
     await blocked("200 Telnet sequences before the second word", ["SITE ", "\xff\xf4".repeat(100), "\xff\xf4".repeat(100), "CPFR /x\r\n"]);
     await blocked("after a login and 12 kB of commands", ["USER jo\r\n", "PASS secret\r\n", ...Array.from({ length: 300 }, (_, i) => `MDTM a-rather-long-file-name-number-${i}.txt\r\n`).join("").match(/[^]{1,1400}/g), "SITE CPFR /home/jo/a\r\n"]);
   });
+
 
   await withPolicy("apps/nfsd-session-cache.pfc", {}, async () => {
     /* RPC is binary: the builders are the cases file's, and each segment goes out as the bytes it is */
