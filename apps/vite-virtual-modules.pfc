@@ -1,0 +1,56 @@
+// @description Resets requests for Vite's unsafe virtual module IDs.
+// @patches Vite 6, 7 and affected 8.x development servers
+// @cve CVE-2026-140097
+// @severity critical
+// @tags vite, node, rce
+// @knob port  The plaintext Vite dev-server port to guard.
+//
+// The affected ranges checked are 6.0-6.4.5, 7.0-7.3.7, 8.0-8.1.6,
+// 8.2.0-8.2.4 and 8.3.0-8.3.6. Upgrade to Vite 6.4.6, 7.3.8, 8.1.7,
+// 8.2.5 or 8.3.7 on the matching release line.
+// The advisory also names Vite 4 and 5; those lines were not checked here.
+// This policy applies to the development server exposed with --host, not to
+// static production builds.
+//
+// The two rules reset GET or HEAD request targets that contain the /@id/
+// segment followed by __vite-browser-external or __vite-optional-peer-dep.
+// The vulnerable resolver put the request-derived suffix into trusted JS.
+// Each ASCII letter, underscore and hyphen may be literal or percent-encoded.
+// A configured base path before /@id/ is allowed, including a long one.
+// The prefix alone is enough: a suffix can be arbitrarily long, and the
+// resolver accepts more after the prefix, with or without a colon in Vite 7.
+//
+// Checked against Vite's transform.ts, shared/utils.ts and resolve.ts at
+// v6.4.5, v7.3.7 and v8.3.6; the escaping fix in e5f23b6 (v7.3.8); and
+// harmless requests to fixed Vite 6.4.6, 7.3.8 and 8.3.7 on localhost.
+// Vite 8's Rolldown binary fix and affected releases were not run.
+// The fixed servers route a single percent-encoding of every name character;
+// they refuse double-encoded letters, encoded @ or /, altered letter case,
+// path parameters, // and /./. Vite does not take this ID from a query,
+// header, form, JSON or multipart body. Its transform middleware only reads
+// GET (Vite 6) or GET and HEAD (Vite 7 and 8); transfer coding and body
+// charset do not change the request target.
+//
+// Cost: imports of these two browser-external and optional-peer modules stop
+// working, so some development pages can fail to load. Vite 6 HEAD requests
+// to those paths and ?raw or document navigations on all checked lines are
+// also reset although they do not use the vulnerable transform. A text body
+// containing a literal GET or HEAD line with one of the paths can reset its
+// connection. Ordinary pages, modules, HMR and other virtual IDs pass.
+// Plaintext HTTP/1 only: put it behind the TLS terminator. HTTP/2, WebSocket
+// module fetches and a custom server middleware that handles this ID first
+// are outside this policy.
+//
+// Reassembly follows port 5173 only. Changing the port knob alone leaves
+// split signatures untracked; change this number as well on another port.
+reassemble 5173;
+regex browser = "(GET|HEAD) +/([^ /?#\\r\\n]+/)*@(i|%69)(d|%64)/(_|%5[fF])(_|%5[fF])(v|%76)(i|%69)(t|%74)(e|%65)(-|%2[dD])(b|%62)(r|%72)(o|%6[fF])(w|%77)(s|%73)(e|%65)(r|%72)(-|%2[dD])(e|%65)(x|%78)(t|%74)(e|%65)(r|%72)(n|%6[eE])(a|%61)(l|%6[cC])";
+regex peer = "(GET|HEAD) +/([^ /?#\\r\\n]+/)*@(i|%69)(d|%64)/(_|%5[fF])(_|%5[fF])(v|%76)(i|%69)(t|%74)(e|%65)(-|%2[dD])(o|%6[fF])(p|%70)(t|%74)(i|%69)(o|%6[fF])(n|%6[eE])(a|%61)(l|%6[cC])(-|%2[dD])(p|%70)(e|%65)(e|%65)(r|%72)(-|%2[dD])(d|%64)(e|%65)(p|%70)";
+filter {
+  if (proto != 6) decide pass;
+  if (dport != knob("port") ?? 5173) decide pass;
+  mask m = scan(payload, 4096);
+  if (any(m, browser)) decide rst("vite_browser_external", 0);
+  if (any(m, peer)) decide rst("vite_optional_peer", 0);
+  decide pass;
+}
