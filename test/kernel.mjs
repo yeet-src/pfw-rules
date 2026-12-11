@@ -22,7 +22,7 @@ const root = new URL("../", import.meta.url);
 /* Each policy is tested on its own default port, because that is the port its
  * `reassemble N;` follows. Ports below 1024 need root, or a namespace where
  * net.ipv4.ip_unprivileged_port_start is 0, which in-namespace.sh sets. */
-const PORTS = {"ai/litellm-guardrails.pfc": 4000, "ai/monai-label.pfc": 8000, "apps/confluence-remote-api.pfc": 8090, "apps/roller-xmlrpc.pfc": 8080, "apps/vite-virtual-modules.pfc": 5173, "cms/php-object-injection.pfc": 80, "http/crawlers.pfc": 80, "http/h2c.pfc": 80, "runtimes/aspnet-anticsrf.pfc": 80, "runtimes/log4shell.pfc": 8080, "runtimes/php2shell.pfc": 80, "runtimes/tomcat-strict-path.pfc": 8080, "tls/legacy-clients.pfc": 443,
+const PORTS = {"ai/litellm-guardrails.pfc": 4000, "ai/monai-label.pfc": 8000, "apps/confluence-remote-api.pfc": 8090, "apps/roller-xmlrpc.pfc": 8080, "apps/unrealircd-label.pfc": 6667, "apps/vite-virtual-modules.pfc": 5173, "cms/php-object-injection.pfc": 80, "http/crawlers.pfc": 80, "http/h2c.pfc": 80, "runtimes/aspnet-anticsrf.pfc": 80, "runtimes/log4shell.pfc": 8080, "runtimes/php2shell.pfc": 80, "runtimes/tomcat-strict-path.pfc": 8080, "tls/legacy-clients.pfc": 443,
   "apps/plex-timeline-protocol.pfc": 32400, "runtimes/struts-method-prefix.pfc": 8080, "apps/ahsaycbs-update-receivers.pfc": 80, "ftp/proftpd-mod-copy.pfc": 21, "apps/nfsd-session-cache.pfc": 2049, "apps/onlyoffice-encrypted-upload.pfc": 80, "apps/grafana-secrets.pfc": 3000, "runtimes/react2shell.pfc": 3000, "runtimes/ruby2shell.pfc": 3000};
 let PORT = 0;
 const only = process.argv.slice(2);
@@ -208,6 +208,18 @@ try {
     await blocked("after a login and 12 kB of commands", ["USER jo\r\n", "PASS secret\r\n", ...Array.from({ length: 300 }, (_, i) => `MDTM a-rather-long-file-name-number-${i}.txt\r\n`).join("").match(/[^]{1,1400}/g), "SITE CPFR /home/jo/a\r\n"]);
   });
 
+  await withPolicy("apps/unrealircd-label.pfc", {}, async () => {
+    const labeled = (value) => `@label=${value} PING :t\r\n`;
+    await carried("ordinary IRC registration and labeled commands", ["CAP LS 302\r\nNICK guest\r\nUSER guest 0 * :Guest\r\n", labeled("request42"), "JOIN #general\r\n", "PRIVMSG #general :hello\r\n"]);
+    await carried("300 kB of ordinary IRC commands", segs("PING :abcdefghijklmnopqrstuvwx\r\n".repeat(10_000)));
+    await blocked("a harmless unknown escape in a label", [labeled("ab\\z")]);
+    await blocked("the label name split across TCP segments", ["@la", "bel=ab\\z PING :t\r\n"]);
+    await blocked("the value split just before its escape", ["@label=ab", "\\z PING :t\r\n"]);
+    await blocked("an escaped letter in the name split across segments", ["@time=now;l\\a", "bel=ab\\z PING :t\r\n"]);
+    await blocked("the name after 300 bytes in another tag value", [`@padding=${pad(300)};label=ab\\z PING :t\r\n`]);
+    await blocked("the padded tags split before the name", [`@padding=${pad(300)};la`, "bel=ab\\z PING :t\r\n"]);
+    await blocked("after 12 kB of ordinary commands", [...segs("PING :abcdefghijklmnopqrstuvwx\r\n".repeat(400)), labeled("ab\\z")]);
+  });
 
   await withPolicy("apps/nfsd-session-cache.pfc", {}, async () => {
     /* RPC is binary: the builders are the cases file's, and each segment goes out as the bytes it is */
