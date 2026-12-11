@@ -33,4 +33,25 @@ for (const q of ["Method:nosuchmethod", "METHOD:nosuchmethod", "x=1;method:nosuc
 for (const d of [`name='method:nosuchmethod'`, `name="\\method:nosuchmethod"`, `name*=utf-8''method:nosuchmethod`]) check(`multipart ${d}`, (await multipart(d)) === 200);
 check("a header", (await http(port, "GET", "/hello.action", "method:nosuchmethod: 1\r\n")) === 200);
 check("a cookie", (await http(port, "GET", "/hello.action", "Cookie: method:nosuchmethod=1\r\n")) === 200);
+
+/* A few thousand more spellings of the prefix, each put to Struts and to the
+ * policy. Struts is asked with a method the action does not have; the policy
+ * is shown the same spelling before `#a`, a character the fix does not allow
+ * in a method name and nothing more. Set FUZZ=0 to leave this out. */
+if (process.env.FUZZ !== "0") {
+  const { differ } = await import("./fuzz.mjs");
+  const raw = (method, target, headers = "", body = "") => `${method} ${target} HTTP/1.1\r\nHost: 127.0.0.1\r\n${headers}${body ? `Content-Length: ${Buffer.byteLength(body, "latin1")}\r\n` : ""}\r\n${body}`;
+  const mpBody = (name) => `--${B}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n1\r\n--${B}--\r\n`;
+  const out = await differ({
+    policy: "runtimes/struts-method-prefix.pfc", plain: "method:", opts: { dport: 8080 },
+    n: Number(process.env.FUZZ ?? 4000), seed: Number(process.env.SEED ?? 20261211),
+    places: [
+      { name: "query", reads: async (s) => (await get(`${s}nosuchmethod`)) === 500, bytes: (s) => raw("GET", `/hello.action?${s}%23a`) },
+      { name: "query, second", reads: async (s) => (await get(`x=1&${s}nosuchmethod`)) === 500, bytes: (s) => raw("GET", `/hello.action?x=1&${s}%23a`) },
+      { name: "form body", reads: async (s) => (await post(`${s}nosuchmethod=1`)) === 500, bytes: (s) => raw("POST", "/hello.action", form, `${s}%23a=1`) },
+      { name: "multipart name", reads: async (s) => (await multipart(`name="${s}nosuchmethod"`)) === 500, bytes: (s) => raw("POST", "/hello.action", `Content-Type: multipart/form-data; boundary=${B}\r\n`, mpBody(`${s}#a`)) },
+    ],
+  });
+  check("no spelling of the prefix Struts reads gets past the policy", out.missed.length === 0, `${out.missed.length} missed`);
+}
 finish();
