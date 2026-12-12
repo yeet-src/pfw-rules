@@ -1,0 +1,63 @@
+// @description Resets WP Rocket beacon reports before its AJAX action can run.
+// @patches WP Rocket 3.15 to 3.24.1 with CSS LazyLoad or local fonts enabled
+// @cve CVE-2026-125812
+// @severity critical
+// @tags wordpress, wp-rocket, rce
+// @knob port  The plaintext HTTP port to guard.
+//
+// WordPress dispatches action=rocket_beacon through admin-ajax.php, also for
+// visitors without a login. In affected WP Rocket, that report can make the
+// server fetch a CSS or font URL and write outside its intended cache. The
+// 3.24.2 fix validates the generated paths and the downloaded font content.
+// This policy closes the whole beacon action while the plugin is upgraded:
+//
+//   wp_rocket_beacon  POST, /admin-ajax.php, an action field name, and the
+//                     value rocket_beacon, all seen on one connection.
+//
+// Checked against WP Rocket v3.24.1 and v3.24.2 source: the PerformanceHints
+// AJAX Subscriber registers the action, and the browser script sends a POST
+// multipart field. WordPress 6.9's wp-admin/admin-ajax.php uses $_REQUEST for
+// the action. Debian PHP 8.4.28 was asked harmless query, form and multipart
+// spellings, saved in test/fixtures/wp-rocket-php-8.4.28-answers.json:
+// it decodes query/form percent escapes once, accepts a NUL after an action
+// key, and reads quoted, single-quoted and bare multipart names. It reads
+// ASCII form fields labelled UTF-8 or ISO-8859-1 and dechunked bodies, but
+// not JSON, XML or a UTF-16LE encoded form field.
+// WP Rocket itself was not run: the public source tag lacks vendor/autoload.php
+// and this machine cannot resolve the Composer package host. The policy rests
+// on source for WP Rocket, with PHP parser behavior checked separately; there
+// was no fixed-release server check or fuzz run.
+//
+// The four tokens are remembered independently because a pathname, headers
+// or a prior form field may be longer than the 256 bytes retained when the
+// reassembly window moves. That also means an ordinary connection that
+// mentions all four tokens in separate requests, headers or uploaded text
+// can be reset. A value that starts with rocket_beacon is reset even when it
+// has more characters. All legitimate beacon reports are reset: CSS background
+// LazyLoad, locally hosted fonts and the other performance-hint beacons stop
+// learning new pages. Ordinary pages, other AJAX actions and uploads without
+// these four tokens continue. Upgrade to 3.24.2 or later.
+//
+// Not covered: a chunked body whose framing splits a token, a request body
+// decompressed after this firewall, or an already poisoned cached file.
+// Apache 2.4 with mod_php's path spellings are represented; nginx/PHP-FPM
+// path routing was not checked. Plaintext HTTP/1 only, behind TLS termination.
+//
+// Reassembly follows port 80. If the port knob changes, change this number
+// too, or a token split across TCP segments may pass.
+reassemble 80;
+regex method_post = "POST ";
+regex ajax_file = "(/|%2[fF])(a|%61)(d|%64)(m|%6[dD])(i|%69)(n|%6[eE])(-|%2[dD])(a|%61)(j|%6[aA])(a|%61)(x|%78)(\.|%2[eE])(p|%70)(h|%68)(p|%70)([/?# ]|\r?\n)";
+regex action_name = "[?&=\"' \r\n](a|%61)(c|%63)(t|%74)(i|%69)(o|%6[fF])(n|%6[eE])(=|%00|[^a-zA-Z0-9_%-])";
+regex beacon_value = "(r|%72)(o|%6[fF])(c|%63)(k|%6[bB])(e|%65)(t|%74)(_|%5[fF])(b|%62)(e|%65)(a|%61)(c|%63)(o|%6[fF])(n|%6[eE])";
+filter {
+  if (proto != 6) decide pass;
+  if (dport != knob("port") ?? 80) decide pass;
+  mask m = scan(payload, 4096);
+  if (any(m, method_post)) flow.r0 = flow.r0 | 1;
+  if (any(m, ajax_file)) flow.r0 = flow.r0 | 2;
+  if (any(m, action_name)) flow.r0 = flow.r0 | 4;
+  if (any(m, beacon_value)) flow.r0 = flow.r0 | 8;
+  if (flow.r0 == 15) decide rst("wp_rocket_beacon", 0);
+  decide pass;
+}

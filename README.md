@@ -22,6 +22,7 @@ pick the one for the thing you cannot upgrade yet.
 |---|---|
 | PHP, any application | `runtimes/php2shell.pfc` |
 | WordPress or Drupal | `cms/installers.pfc`; for plugins that unserialize input, `cms/php-object-injection.pfc` |
+| WordPress with WP Rocket 3.15–3.24.1 | `cms/wp-rocket-beacon.pfc` |
 | Node.js | `runtimes/node2shell.pfc` |
 | Next.js 15 or 16, or React Server Components | `runtimes/react2shell.pfc` |
 | Ruby: Rails, Sinatra or any Rack app | `runtimes/ruby2shell.pfc` |
@@ -94,6 +95,7 @@ One product, one endpoint, one bug.
 | policy | shields | what it resets | port |
 |---|---|---|---|
 | [`cms/installers.pfc`](cms/installers.pfc) | Drupal before 10.6.23, 11.3.23, 11.4.14 (CVE-2026-132165, CVE-2026-136716) and WordPress before 7.1.4 (CVE-2026-119977). All in CISA KEV. | Requests for `install.php`, and for anything under `/wp-content/upgrade/`. | 80 |
+| [`cms/wp-rocket-beacon.pfc`](cms/wp-rocket-beacon.pfc) | WP Rocket 3.15–3.24.1 with CSS background LazyLoad or Self-host Google Fonts enabled. CVE-2026-125812; active exploitation reported by Patchstack. | POSTs on WordPress admin-ajax.php that name the rocket_beacon action; all legitimate beacon reports stop too. | 80 |
 | [`cms/php-object-injection.pfc`](cms/php-object-injection.pfc) | WordPress plugins and other PHP code that unserializes request data: Simple Shopping Cart (CVE-2026-131782), APCu Manager (CVE-2026-131754), and the class of bug. | A serialized PHP object (`O:n:"` or `C:n:"`), raw, percent-encoded or base64. | 80 |
 
 ### Runtimes
@@ -169,7 +171,8 @@ of these cannot have both yet.
 
 **Each has a cost, and it is written down.** The endpoint blocks stop the
 legitimate use of that endpoint: blog clients that post to Roller over
-XML-RPC, Confluence SOAP integrations, the guardrail tester in LiteLLM's admin
+XML-RPC, WP Rocket beacon reports for page optimizations, Confluence SOAP
+integrations, the guardrail tester in LiteLLM's admin
 UI, document editing through Nextcloud's built-in Collabora, changes to an
 AhsayCBS replication, file copies over FTP with mod_copy, the "Test"
 button on a saved Grafana contact point. `react2shell` resets chunked uploads
@@ -191,13 +194,14 @@ CI runs three tests on every push, against pfw as it is built that day:
   ones a policy names must be cut off, an ordinary one must be served, and
   `pfw knob set port` must move it.
 
-The cases come from running the real software and recording what it accepts:
+The cases come from running the named software or reading its source, as each row says:
 
 | policy | checked against |
 |---|---|
 | `confluence-remote-api`, `roller-xmlrpc`, `tomcat-strict-path` | Tomcat 9.0: which path spellings reach the same servlet. Confluence and Roller themselves were not run. |
 | `installers`, `nextcloud-builtin-code` | Apache 2.4 with mod_php, which the official Drupal, WordPress and Nextcloud images run: which path spellings execute a PHP file. None of the three products was run, and nginx with PHP-FPM was not checked. For CVE-2026-136716, compared Drupal 11.4.13 and 11.4.14 installer source. The WordPress half follows CISA's and Wordfence's description; the vendor names no path. |
 | `gpustack-real-ip` | uvicorn, the server GPUStack runs on: which spellings of a header line reach the application. GPUStack was not run. |
+| `wp-rocket-beacon` | WP Rocket v3.24.1 and v3.24.2 source, WordPress 6.9 admin-ajax.php, Debian PHP 8.4.28 request parsing (`test/fixtures/wp-rocket-php-8.4.28-answers.json`), and the repository’s Apache 2.4/mod_php path cases. WP Rocket itself was not run; no fixed-release differential fuzz was possible. |
 | `php2shell`, `php-object-injection` | PHP 8.3 under Apache 2.4: which multipart spellings its parser accepts, and which strings `unserialize()` builds an object from, by which transport. |
 | every policy | A recorded admin session on a real WordPress 7.1.5 (login, settings, a post written and edited, an upload, a comment): 25 requests, none reset by any policy. |
 | `node2shell` | Express 5 and Koa on Node 24: which `Content-Encoding` spellings reach the Brotli decoder. Only valid Brotli was sent, to a patched Node. |
