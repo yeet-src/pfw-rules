@@ -68,3 +68,25 @@ export const e2e = ({ url }) => [
   { name: "a browser-style form with _method", curl: ["-F", "_method=patch", "-F", "post[title]=hello", `${url}/posts/1`], want: "served" },
   { name: "a text field in UTF-8", curl: ["-F", "comment=hello;type=text/plain;charset=utf-8", `${url}/posts/1`], want: "served" },
 ];
+
+/* In the kernel: test/kernel.mjs loads the policy into the real program and
+ * sends these over loopback TCP, each chunk a segment of its own. */
+export async function kernel({ withPolicy, carried, blocked, segs, pad, upload }) {
+  await withPolicy({}, async () => {
+    const RB = "----WebKitFormBoundaryq1w2e3r4t5y6u7i8";
+    const mp = (ct, pad = "") => { const body = `--${RB}\r\nContent-Disposition: form-data; name="_method"\r\n${ct ? `Content-Type: ${ct}\r\n` : ""}\r\nput\r\n--${RB}--\r\n`;
+      return `POST /posts/1 HTTP/1.1\r\nHost: t\r\nContent-Type: multipart/form-data; boundary=${RB}\r\nContent-Length: ${body.length}\r\n\r\n${body}`; };
+    const latin1Form = `POST / HTTP/1.1\r\nHost: t\r\nContent-Type: application/x-www-form-urlencoded; charset=ISO-8859-1\r\nContent-Length: 11\r\n\r\n_method=put`;
+    await carried("a browser form and a UTF-8 text field", [mp(null), mp("text/plain; charset=utf-8")]);
+    await carried("a URL-encoded form labelled ISO-8859-1", [latin1Form]);
+    /* The halves are remembered for the connection, so these two ordinary
+     * requests on one connection are reset together: a cost the policy states. */
+    await blocked("cost: a UTF-8 text field, then an ISO-8859-1 form, on one connection", [mp("text/plain; charset=utf-8"), latin1Form]);
+    await carried("a 300 kB upload", segs(upload(300_000)));
+    await blocked("a field in windows-1252", [mp("text/plain; charset=windows-1252")]);
+    await blocked("the charset name split across segments", [`POST / HTTP/1.1\r\nHost: t\r\nContent-Type: multipart/form-data; boundary=${RB}\r\n\r\n--${RB}\r\nContent-Disposition: form-data; name="_method"\r\nContent-Type: text/pl`, `ain; char`, `set=windo`, `ws-1252\r\n\r\nput\r\n`]);
+    await blocked("the halves 12 kB apart in one header", [`POST / HTTP/1.1\r\nHost: t\r\nContent-Type: multipart/form-data; boundary=${RB}\r\n\r\n--${RB}\r\nContent-Disposition: form-data; name="_method"\r\nContent-Type: text/plain; a=`, ...segs(pad(12_000)), `; charset=cp1252\r\n\r\nput\r\n`]);
+    await blocked("6 kB of spaces after the '='", [`POST / HTTP/1.1\r\nHost: t\r\nContent-Type: multipart/form-data; boundary=${RB}\r\n\r\n--${RB}\r\nContent-Disposition: form-data; name="_method"\r\nContent-Type: text/plain; charset=`, ...segs(" ".repeat(6000)), `cp1252\r\n\r\nput\r\n`]);
+    await blocked("after a 20 kB upload on the same connection", [...segs(upload(20_000)), mp("text/plain; charset=iso-8859-1")]);
+  });
+}

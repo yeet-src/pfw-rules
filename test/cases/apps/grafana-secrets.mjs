@@ -91,3 +91,26 @@ export const e2e = ({ url }) => [
   { name: "testing a new contact point", curl: ["-H", "Content-Type: application/json", "-d", "{}", `${url}/apis/notifications.alerting.grafana.app/v1beta1/namespaces/default/receivers/-/test`], want: "served" },
   { name: "block_test=0: testing a saved contact point", knobs: { block_test: 0 }, curl: ["-H", "Content-Type: application/json", "-d", "{}", `${url}/apis/notifications.alerting.grafana.app/v1beta1/namespaces/default/receivers/ZW1wdHk/test`], want: "served" },
 ];
+
+/* In the kernel: test/kernel.mjs loads the policy into the real program and
+ * sends these over loopback TCP, each chunk a segment of its own. */
+export async function kernel({ withPolicy, carried, blocked, get, segs, pad }) {
+  await withPolicy({}, async () => {
+    const R = "/apis/notifications.alerting.grafana.app/v1beta1/namespaces/default/receivers";
+    const json = (t, b) => `POST ${t} HTTP/1.1\r\nHost: t\r\nContent-Type: application/json\r\nContent-Length: ${b.length}\r\n\r\n${b}`;
+    const dash = json("/api/dashboards/db", JSON.stringify({ dashboard: { title: "big", panels: [{ type: "text", options: { content: pad(20_000) } }] } }));
+    await carried("ordinary pages, a session and a look-alike cookie, a new contact point tested", [get("/login"), get("/api/user", "Cookie: grafana_session=0123abcd; my_login_error=1\r\n"), json(`${R}/-/test`, "{}"), get(R)]);
+    await carried("a 20 kB dashboard save", segs(dash));
+    await blocked("the login page with login_error", [get("/login", "Cookie: login_error=0123456789abcdef\r\n")]);
+    await blocked("the cookie name split mid-word, a space before the '='", [`GET /login HTTP/1.1\r\nHost: t\r\nCookie: a=1; login_er`, `ror =0123\r\n\r\n`]);
+    await blocked("after 3 kB of other cookies, the ';' in the segment before", [`GET /login HTTP/1.1\r\nHost: t\r\nCookie: `, ...segs("c=x; ".repeat(600)), `login_error=0123\r\n\r\n`]);
+    await blocked("login_error after 12 kB of ordinary requests", [...Array.from({ length: 30 }, (_, i) => get(`/d/dash-${i}`, `X-Pad: ${pad(350)}\r\n`)), get("/login", "Cookie: login_error=0123\r\n")]);
+    await blocked("testing a saved contact point", [json(`${R}/ZW1wdHk/test`, "{}")]);
+    await blocked("the route encoded and split across three segments", [`POST ${R}/ZW1wdHk%2`, `Fte%7`, `3t HTTP/1.1\r\nHost: t\r\nContent-Length: 2\r\n\r\n{}`]);
+    await blocked("after a 20 kB dashboard save on the connection", [...segs(dash), json(`${R}/ZW1wdHk/test`, "{}")]);
+  });
+  await withPolicy({ block_test: 0 }, async () => {
+    await carried("block_test=0 carries a test of a saved contact point", [`POST /apis/notifications.alerting.grafana.app/v1beta1/namespaces/default/receivers/ZW1wdHk/test HTTP/1.1\r\nHost: t\r\nContent-Length: 2\r\n\r\n{}`]);
+    await blocked("block_test=0 still resets login_error", [get("/login", "Cookie: login_error=0123\r\n")]);
+  });
+}

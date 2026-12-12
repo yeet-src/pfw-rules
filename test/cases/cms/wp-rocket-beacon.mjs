@@ -142,3 +142,18 @@ export const e2e = ({ url }) => [
   { name: "an ordinary heartbeat", curl: ["-d", "action=heartbeat", `${url}/wp-admin/admin-ajax.php`], want: "served" },
   { name: "a page", curl: [`${url}/`], want: "served" },
 ];
+
+/* In the kernel: test/kernel.mjs loads the policy into the real program and
+ * sends these over loopback TCP, each chunk a segment of its own. */
+export async function kernel({ withPolicy, carried, blocked, get, segs, pad, upload }) {
+  await withPolicy({}, async () => {
+    const beacon = (body = "action=rocket_beacon") => `POST /wp-admin/admin-ajax.php HTTP/1.1\r\nHost: t\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: ${body.length}\r\n\r\n${body}`;
+    await carried("WordPress pages and ordinary AJAX", [get("/"), get("/wp-admin/"), beacon("action=heartbeat"), beacon("action=rocket_check_beacon")]);
+    await carried("an ordinary 300 kB upload", segs(upload(300_000)));
+    await blocked("WP Rocket's beacon action", [beacon()]);
+    await blocked("the script name split across two TCP segments", [`POST /wp-admin/admin-aj`, `ax.php HTTP/1.1\r\nHost: t\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: 20\r\n\r\naction=rocket_beacon`]);
+    await blocked("the action name and value split across TCP segments", [`POST /wp-admin/admin-ajax.php HTTP/1.1\r\nHost: t\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: 20\r\n\r\nact`, `ion=rocket_bea`, `con`]);
+    await blocked("action after 6 kB of an earlier value", [`POST /wp-admin/admin-ajax.php HTTP/1.1\r\nHost: t\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: 6023\r\n\r\nx=`, ...segs(pad(6000)), `&action=rocket_beacon`]);
+    await blocked("after 12 kB of ordinary requests", [...Array.from({ length: 30 }, (_, i) => get(`/post/${i}`, `X-Pad: ${pad(350)}\r\n`)), beacon()]);
+  });
+}

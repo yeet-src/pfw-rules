@@ -39,3 +39,20 @@ export const e2e = ({ url }) => [
   { name: "an encrypted upload with an extension", curl: ["-H", "Content-Type: application/octet-stream", "--data-binary", "ENCRYPTED;png;data", `${url}/upload/k/u/1`], want: "served" },
   { name: "strict=1: a chunked upload", knobs: { strict: 1 }, curl: ["-H", "Transfer-Encoding: chunked", "--data-binary", "ENCRYPTED;png;data", `${url}/upload/k/u/1`], want: "cut" },
 ];
+
+/* In the kernel: test/kernel.mjs loads the policy into the real program and
+ * sends these over loopback TCP, each chunk a segment of its own. */
+export async function kernel({ withPolicy, carried, blocked, segs, upload, noise }) {
+  await withPolicy({}, async () => {
+    const up = (body, extra = "") => `POST /upload/k/u/1 HTTP/1.1\r\nHost: t\r\n${extra}Content-Length: ${body.length}\r\n\r\n${body}`;
+    await carried("a 300 kB image upload", segs(up(noise(300_000))));
+    await carried("an encrypted upload with an extension", segs(up("ENCRYPTED;png;" + noise(5000, 7))));
+    await carried("a chunked body, without strict", [`POST /upload/k/u/1 HTTP/1.1\r\nHost: t\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n0\r\n\r\n`]);
+    await blocked("an encrypted header that names a path", [up("ENCRYPTED;/../../../tmp/x;data")]);
+    await blocked("the body in its own segments, split inside the marker", [`POST /upload/k/u/1 HTTP/1.1\r\nHost: t\r\nContent-Length: 24\r\n\r\n`, "ENCRY", "PTED;", "/../", "x;data"]);
+  });
+  await withPolicy({ strict: 1 }, async () => {
+    await blocked("strict=1 resets a chunked body", [`POST /upload/k/u/1 HTTP/1.1\r\nHost: t\r\nTransfer-Encoding: chunked\r\n\r\n`]);
+    await carried("strict=1 carries an ordinary upload", segs(upload(5000)));
+  });
+}

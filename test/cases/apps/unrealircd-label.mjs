@@ -64,3 +64,20 @@ export const e2e = () => [
   { name: 'ordinary labeled command', raw: Buffer.from('@label=request42 PING :test.example\r\n'), want: 'served' },
   { name: 'ordinary IRC command', raw: Buffer.from('PING :test.example\r\n'), want: 'served' },
 ];
+
+/* In the kernel: test/kernel.mjs loads the policy into the real program and
+ * sends these over loopback TCP, each chunk a segment of its own. */
+export async function kernel({ withPolicy, carried, blocked, segs, pad }) {
+  await withPolicy({}, async () => {
+    const labeled = (value) => `@label=${value} PING :t\r\n`;
+    await carried("ordinary IRC registration and labeled commands", ["CAP LS 302\r\nNICK guest\r\nUSER guest 0 * :Guest\r\n", labeled("request42"), "JOIN #general\r\n", "PRIVMSG #general :hello\r\n"]);
+    await carried("300 kB of ordinary IRC commands", segs("PING :abcdefghijklmnopqrstuvwx\r\n".repeat(10_000)));
+    await blocked("a harmless unknown escape in a label", [labeled("ab\\z")]);
+    await blocked("the label name split across TCP segments", ["@la", "bel=ab\\z PING :t\r\n"]);
+    await blocked("the value split just before its escape", ["@label=ab", "\\z PING :t\r\n"]);
+    await blocked("an escaped letter in the name split across segments", ["@time=now;l\\a", "bel=ab\\z PING :t\r\n"]);
+    await blocked("the name after 300 bytes in another tag value", [`@padding=${pad(300)};label=ab\\z PING :t\r\n`]);
+    await blocked("the padded tags split before the name", [`@padding=${pad(300)};la`, "bel=ab\\z PING :t\r\n"]);
+    await blocked("after 12 kB of ordinary commands", [...segs("PING :abcdefghijklmnopqrstuvwx\r\n".repeat(400)), labeled("ab\\z")]);
+  });
+}

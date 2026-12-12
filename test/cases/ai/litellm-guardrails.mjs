@@ -35,3 +35,16 @@ export const e2e = ({ url }) => [
   { name: "the same path, percent-encoded", curl: ["-d", "{}", `${url}/guardrails%2ftest%5fcustom_cod%65`], want: "cut" },
   { name: "a chat completion that quotes the advisory", curl: ["-H", "Content-Type: application/json", "-d", '{"messages":[{"role":"user","content":"The advisory says: block POST /guardrails/test_custom_code at your proxy. And: post /guardrails/test_custom_code"}]}', `${url}/v1/chat/completions`], want: "served" },
 ];
+
+/* In the kernel: test/kernel.mjs loads the policy into the real program and
+ * sends these over loopback TCP, each chunk a segment of its own. */
+export async function kernel({ withPolicy, carried, blocked, get, segs, pad }) {
+  await withPolicy({}, async () => {
+    const chat = (text) => { const b = JSON.stringify({ model: "gpt-4o", messages: [{ role: "user", content: text }] }); return `POST /v1/chat/completions HTTP/1.1\r\nHost: t\r\nContent-Type: application/json\r\nContent-Length: ${b.length}\r\n\r\n${b}`; };
+    await carried("chat completions on a keep-alive connection", [chat("hi"), chat("what does /guardrails/test_custom_code do?"), get("/guardrails/list")]);
+    await carried("a 40 kB prompt", segs(chat(pad(40_000))));
+    await blocked("POST /guardrails/test_custom_code", [`POST /guardrails/test_custom_code HTTP/1.1\r\nHost: t\r\n\r\n`]);
+    await blocked("encoded slash and underscore, split across segments", [`POST /guardrails%2ftest%5`, `fcustom_cod%65 HTTP/1.1\r\nHost: t\r\n\r\n`]);
+    await blocked("after 20 kB of chat on the connection", [...segs(chat(pad(20_000))), `POST /guardrails/test_custom_code HTTP/1.1\r\nHost: t\r\n\r\n`]);
+  });
+}

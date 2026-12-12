@@ -5,7 +5,8 @@
  *
  * Every policy `dir/name.pfc` has its cases in `test/cases/dir/name.mjs`; a
  * policy without one fails. A cases file exports the port it tests on and a
- * function that is handed the helpers below.
+ * function that is handed the helpers below. It may also export `kernel`,
+ * its cases for test/kernel.mjs.
  *
  * The policies run in pfw-core's reference interpreter, which executes the
  * same bytecode as the kernel over exactly the bytes it is given. It does not

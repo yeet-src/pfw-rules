@@ -27,3 +27,14 @@ export const e2e = ({ url }) => [
   { name: "the same path, spelled another way", curl: ["-d", "{}", `${url}/rps;a=b//api/json/%55pdateReceiver%73.do`], want: "cut" },
   { name: "the console's logon page", curl: [`${url}/cbs/system/ShowLogon.do`], want: "served" },
 ];
+
+/* In the kernel: test/kernel.mjs loads the policy into the real program and
+ * sends these over loopback TCP, each chunk a segment of its own. */
+export async function kernel({ withPolicy, carried, blocked, get, segs, pad }) {
+  await withPolicy({}, async () => {
+    await carried("the console and another replication call", [get("/cbs/system/ShowLogon.do"), get("/rps/api/json/ListReceivers.do")]);
+    await blocked("POST /rps/api/json/UpdateReceivers.do", [`POST /rps/api/json/UpdateReceivers.do HTTP/1.1\r\nHost: t\r\n\r\n`]);
+    await blocked("the word split across segments, letters encoded", [`POST /rps/api/json/%55pdate`, `Recei`, `ver%73.do HTTP/1.1\r\nHost: t\r\n\r\n`]);
+    await blocked("after 6 kB of path parameter", [`POST /rps;`, ...segs(pad(6000)), `/api/json/UpdateReceivers.do HTTP/1.1\r\nHost: t\r\n\r\n`]);
+  });
+}

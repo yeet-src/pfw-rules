@@ -42,3 +42,16 @@ export const e2e = ({ url }) => [
   { name: "subscribe over http", curl: [`${url}/player/timeline/subscribe?protocolVersion=1&protocol=http&port=32500&commandID=1`], want: "served" },
   { name: "the transcoder, protocol=hls", curl: [`${url}/video/:/transcode/universal/start.m3u8?path=%2Flibrary%2Fmetadata%2F42&protocol=hls`], want: "served" },
 ];
+
+/* In the kernel: test/kernel.mjs loads the policy into the real program and
+ * sends these over loopback TCP, each chunk a segment of its own. */
+export async function kernel({ withPolicy, carried, blocked, get, segs, pad, upload }) {
+  await withPolicy({}, async () => {
+    const q = "deviceClass=pc&protocolCapabilities=playback&protocolVersion=1";
+    await carried("subscribe over http, the transcoder with protocol=hls", [get(`/player/timeline/subscribe?${q}&protocol=http&port=32500&commandID=1`), get("/video/:/transcode/universal/start.m3u8?path=%2Flibrary%2Fmetadata%2F42&protocol=hls")]);
+    await carried("a 300 kB upload", segs(upload(300_000)));
+    await blocked("a URL for a protocol", [get(`/player/timeline/subscribe?${q}&protocol=http://127.0.0.1:32400/x&port=1`)]);
+    await blocked("the name and the value split across segments", [`GET /player/timeline/subscribe?${q}&proto`, `col=htt`, `p%3A%2F%2F127.0.0.1/x&port=1 HTTP/1.1\r\nHost: t\r\n\r\n`]);
+    await blocked("after 12 kB of ordinary requests on the connection", [...Array.from({ length: 30 }, (_, i) => get(`/library/metadata/${i}`, `X-Pad: ${pad(350)}\r\n`)), get(`/player/timeline/subscribe?${q}&%70rotocol=a:b`)]);
+  });
+}

@@ -78,3 +78,20 @@ export const e2e = ({ url }) => [
   { name: 'Vite HMR client', curl: [`${url}/@vite/client`], want: 'served' },
   { name: 'another virtual module', curl: [`${url}/@id/virtual:example`], want: 'served' },
 ];
+
+/* In the kernel: test/kernel.mjs loads the policy into the real program and
+ * sends these over loopback TCP, each chunk a segment of its own. */
+export async function kernel({ withPolicy, carried, blocked, get, segs, pad, upload }) {
+  await withPolicy({}, async () => {
+    await carried("ordinary Vite pages and modules", [get("/"), get("/src/main.js"), get("/@vite/client"), get("/@id/virtual:example")]);
+    await carried("POST to the same virtual ID, which Vite refuses", [`POST /@id/__vite-browser-external:foo HTTP/1.1\r\nHost: t\r\nContent-Length: 0\r\n\r\n`]);
+    await carried("a 300 kB upload", segs(upload(300_000)));
+    await blocked("browser-external virtual ID", [get("/@id/__vite-browser-external:foo")]);
+    await blocked("optional-peer virtual ID", [get("/@id/__vite-optional-peer-dep:foo:bar:false")]);
+    await blocked("the name split across three TCP segments", ["GET /@id/__vite-brow", "ser-ex", "ternal:foo HTTP/1.1\r\nHost: t\r\n\r\n"]);
+    await blocked("percent-encoded name split across TCP segments", ["GET /@%69d/__%76ite-browser-exter", "n%61l:foo HTTP/1.1\r\nHost: t\r\n\r\n"]);
+    await blocked("the name 300 bytes into a configured base path", [`GET /${pad(300)}/@id/__vite-browser-external:foo HTTP/1.1\r\nHost: t\r\n\r\n`]);
+    await blocked("the padded path split before the name", [`GET /${pad(300)}/@id/__vite-`, "optional-peer-dep:foo:bar:false HTTP/1.1\r\nHost: t\r\n\r\n"]);
+    await blocked("after 12 kB of ordinary requests", [...Array.from({ length: 30 }, (_, i) => get(`/src/module-${i}.js`, `X-Pad: ${pad(350)}\r\n`)), get("/@id/__vite-browser-external:foo")]);
+  });
+}

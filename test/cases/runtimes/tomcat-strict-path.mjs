@@ -38,3 +38,19 @@ export const e2e = ({ url }) => [
   { name: "an ordinary path, odd characters only in the query", curl: [`${url}/app/servlet?next=/a/../b;c`], want: "served" },
   { name: "params=1: a path parameter", knobs: { params: 1 }, curl: [`${url}/login;jsessionid=0123456789ABCDEF`], want: "served" },
 ];
+
+/* In the kernel: test/kernel.mjs loads the policy into the real program and
+ * sends these over loopback TCP, each chunk a segment of its own. */
+export async function kernel({ withPolicy, carried, blocked, get, segs, pad, upload }) {
+  await withPolicy({}, async () => {
+    await carried("ordinary pages, odd characters only in queries", [get("/display/ENG/Runbook"), get("/files/My%20Report.pdf"), get("/search?q=a;b&next=/x/../y&e=%41")]);
+    await carried("a 300 kB upload", segs(upload(300_000)));
+    await blocked("a path parameter", [get("/app;x=y/servlet")]);
+    await blocked("a dot segment, the request line split inside it", [`GET /app/x/.`, `./servlet HTTP/1.1\r\nHost: t\r\n\r\n`]);
+    await blocked("an encoded letter after 12 kB of ordinary requests", [...Array.from({ length: 30 }, (_, i) => get(`/page/${i}`, `X-Pad: ${pad(350)}\r\n`)), get("/app/servle%74")]);
+  });
+  await withPolicy({ params: 1 }, async () => {
+    await carried("params=1 carries ;jsessionid", [get("/login;jsessionid=0123456789ABCDEF")]);
+    await blocked("params=1 still resets //", [get("/app//servlet")]);
+  });
+}
