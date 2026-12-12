@@ -1,0 +1,72 @@
+// @description Resets Spiral sid cookies outside its session ID alphabet.
+// @patches Spiral Framework/session before 3.13.1 or 3.14.0 to 3.17.0
+// @cve CVE-2026-77402
+// @severity critical
+// @tags spiral, php, file-write
+// @knob port  The plaintext HTTP port to guard.
+//
+// Upgrade to Spiral 3.13.1 or 3.17.1. In the affected releases Session's
+// validID() accepts every string: preg_match() returns 0 for an invalid ID,
+// not false. SessionMiddleware takes the default `sid` cookie, and the
+// file handler appends its value to the session directory. A slash in that
+// value can move the file outside the directory. The fixed validator permits
+// only [-,a-zA-Z0-9] and at most 128 decoded bytes.
+//
+//   spiral_sid_invalid  A raw `sid` value with a character outside the
+//                       fixed validator's alphabet. This includes /, \,
+//                       %, quotes, spaces and other non-ID bytes.
+//   spiral_sid_long     A raw `sid` value with 129 allowed bytes. A bad byte
+//                       more than 256 bytes after `sid=` cannot hide past
+//                       a window move: the connection resets at byte 129.
+//   spiral_sid_padding  48 whitespace bytes after Cookie: or a semicolon,
+//                       before a cookie name, or after `sid` before `=`.
+//                       These close the window gaps before the value.
+//
+// Checked against Spiral's 3.17.0 and 3.17.1 source: Session.php,
+// Framework/Session/Middleware/SessionMiddleware.php,
+// Framework/Bootloader/Http/SessionBootloader.php, and FileHandler.php.
+// PHP 8.4.28's cookie parser was asked on localhost with harmless values:
+// raw and encoded separators, quotes, spaces, duplicates and name case.
+// Its session_create_id() made 1,000 IDs; all were 32 allowed bytes.
+// RoadRunner's handler/request.go v6.2.0 was read: it percent-decodes each
+// cookie value with Go's QueryUnescape, which also turns + into a space.
+// Go net/http's readCookies() trims the cookie name before `=`, so spaces
+// or tabs after `sid` still name that session cookie on RoadRunner.
+// The complete fixed Spiral HTTP server was not installed: Packagist was
+// unreachable here. No fixed Spiral server, affected release or exploit was
+// run; no generated differential requests or seed are claimed.
+//
+// The cost: custom sid values with punctuation outside [-,a-zA-Z0-9], or
+// more than 128 raw bytes, stop working. A percent-encoded ordinary ID
+// also resets even if it decodes to an allowed ID. Matching `Cookie:` or a
+// semicolon without an HTTP-header parser can reset prose or an upload that
+// contains `Cookie: sid=alpha/beta` or `; sid=alpha/beta`. A second bad sid
+// resets even if PHP would have used an earlier, good sid. Default generated
+// session IDs are carried.
+// 48 spaces after Cookie: or a semicolon, or after `sid`, also reset.
+// A `sid =` cookie resets for RoadRunner; PHP SAPI calls its name `sid_`.
+//
+// Not covered: deployments that rename the sid cookie, replace the default
+// file handler, or expose only HTTP/2 or TLS to pfw. Put this behind the TLS
+// terminator. PHP reads no session ID from a query, form, multipart field,
+// JSON, or XML here; only the sid cookie reaches SessionMiddleware. Cookie
+// values are decoded once: PHP SAPI keeps + literal; RoadRunner turns it
+// into a space. In either, %252f stays %2f after one pass.
+//
+// Reassembly follows port 8080 only. Moving the port knob alone leaves a
+// name split between packets unprotected; change this number as well.
+reassemble 8080;
+regex sid_invalid = "([cC][oO][oO][kK][iI][eE]:|;)\s*sid[ \t]*=[A-Za-z0-9,-]*[^A-Za-z0-9,;\r\n-]";
+regex sid_long = "([cC][oO][oO][kK][iI][eE]:|;)\s*sid[ \t]*=[A-Za-z0-9,-]{129}";
+regex sid_padding = "([cC][oO][oO][kK][iI][eE]:|;)\s{48}";
+regex sid_name_padding = "([cC][oO][oO][kK][iI][eE]:|;)\s*sid[ \t]{48}";
+filter {
+  if (proto != 6) decide pass;
+  if (dport != knob("port") ?? 8080) decide pass;
+  mask m = scan(payload, 4096);
+  if (any(m, sid_invalid)) decide rst("spiral_sid_invalid", 0);
+  if (any(m, sid_long)) decide rst("spiral_sid_long", 0);
+  if (any(m, sid_padding)) decide rst("spiral_sid_padding", 0);
+  if (any(m, sid_name_padding)) decide rst("spiral_sid_padding", 0);
+  decide pass;
+}

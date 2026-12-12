@@ -22,7 +22,7 @@ const root = new URL("../", import.meta.url);
 /* Each policy is tested on its own default port, because that is the port its
  * `reassemble N;` follows. Ports below 1024 need root, or a namespace where
  * net.ipv4.ip_unprivileged_port_start is 0, which in-namespace.sh sets. */
-const PORTS = {"ai/litellm-guardrails.pfc": 4000, "ai/monai-label.pfc": 8000, "apps/confluence-remote-api.pfc": 8090, "apps/roller-xmlrpc.pfc": 8080, "apps/unrealircd-label.pfc": 6667, "apps/vite-virtual-modules.pfc": 5173, "cms/php-object-injection.pfc": 80, "http/crawlers.pfc": 80, "http/h2c.pfc": 80, "runtimes/aspnet-anticsrf.pfc": 80, "runtimes/log4shell.pfc": 8080, "runtimes/php2shell.pfc": 80, "runtimes/tomcat-strict-path.pfc": 8080, "tls/legacy-clients.pfc": 443,
+const PORTS = {"ai/litellm-guardrails.pfc": 4000, "ai/monai-label.pfc": 8000, "apps/confluence-remote-api.pfc": 8090, "apps/roller-xmlrpc.pfc": 8080, "apps/unrealircd-label.pfc": 6667, "apps/vite-virtual-modules.pfc": 5173, "cms/php-object-injection.pfc": 80, "http/crawlers.pfc": 80, "http/h2c.pfc": 80, "runtimes/aspnet-anticsrf.pfc": 80, "runtimes/log4shell.pfc": 8080, "runtimes/php2shell.pfc": 80, "runtimes/spiral-session.pfc": 8080, "runtimes/tomcat-strict-path.pfc": 8080, "tls/legacy-clients.pfc": 443,
   "apps/plex-timeline-protocol.pfc": 32400, "runtimes/struts-method-prefix.pfc": 8080, "apps/ahsaycbs-update-receivers.pfc": 80, "ftp/proftpd-mod-copy.pfc": 21, "apps/nfsd-session-cache.pfc": 2049, "apps/onlyoffice-encrypted-upload.pfc": 80, "apps/grafana-secrets.pfc": 3000, "runtimes/react2shell.pfc": 3000, "runtimes/ruby2shell.pfc": 3000};
 let PORT = 0;
 const only = process.argv.slice(2);
@@ -160,6 +160,17 @@ try {
     await blocked("the name 300 bytes into a configured base path", [`GET /${pad(300)}/@id/__vite-browser-external:foo HTTP/1.1\r\nHost: t\r\n\r\n`]);
     await blocked("the padded path split before the name", [`GET /${pad(300)}/@id/__vite-`, "optional-peer-dep:foo:bar:false HTTP/1.1\r\nHost: t\r\n\r\n"]);
     await blocked("after 12 kB of ordinary requests", [...Array.from({ length: 30 }, (_, i) => get(`/src/module-${i}.js`, `X-Pad: ${pad(350)}\r\n`)), get("/@id/__vite-browser-external:foo")]);
+  });
+
+  await withPolicy("runtimes/spiral-session.pfc", {}, async () => {
+    await carried("an ordinary Spiral page and API call", [get("/dashboard", "Cookie: sid=aB19zy-82,abC\r\n"), get("/api/user", "Cookie: sid=abc123; theme=light/dark\r\n")]);
+    await carried("a 300 kB upload with an ordinary sid", segs(upload(300_000).replace("Content-Length:", "Cookie: sid=abc123\r\nContent-Length:")));
+    await blocked("sid with a separator", [get("/dashboard", "Cookie: sid=alpha/beta\r\n")]);
+    await blocked("the sid name split across two TCP segments", ["GET /dashboard HTTP/1.1\r\nHost: t\r\nCookie: si", "d=alpha/beta\r\n\r\n"]);
+    await blocked("RoadRunner's sid name with a space before equals", ["GET /dashboard HTTP/1.1\r\nHost: t\r\nCookie: sid ", "=alpha/beta\r\n\r\n"]);
+    await blocked("the separator after 6 kB of sid value", ["GET /dashboard HTTP/1.1\r\nHost: t\r\nCookie: sid=", ...segs(pad(6000)), "/beta\r\n\r\n"]);
+    await blocked("six kB of whitespace before the sid name", ["GET /dashboard HTTP/1.1\r\nHost: t\r\nCookie: other=ok;", ...segs(" ".repeat(6000)), "sid=alpha/beta\r\n\r\n"]);
+    await blocked("sid after 6 kB of earlier cookies", ["GET /dashboard HTTP/1.1\r\nHost: t\r\nCookie: ", ...segs("x=y; ".repeat(1200)), "sid=alpha/beta\r\n\r\n"]);
   });
 
   await withPolicy("runtimes/tomcat-strict-path.pfc", {}, async () => {

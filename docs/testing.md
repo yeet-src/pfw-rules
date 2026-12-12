@@ -120,6 +120,7 @@ it accepts, and those answers are the cases:
 | Plex Media Server 1.43.5 | which spellings of the `protocol` parameter a timeline subscription reads |
 | ProFTPD 1.3.8 with mod_copy | which spellings of `SITE CPFR` it recognises, and the Telnet bytes it strips |
 | OpenJDK 17's Base64 decoders | that the Java4Shell shape is never valid Base64 |
+| Spiral 3.17.0/3.17.1 source, PHP 8.4.28's cookie parser and RoadRunner's handler source | the default `sid` name, fixed validator's alphabet, percent-decode behavior, PHP duplicate cookie order and name case; a complete Spiral server was not run because Packagist was unreachable |
 | Linux's NFS client and nfsd | what a mount's CREATE_SESSION asks for, and how nfsd frames a call: fragments, the tag's limit, long credentials |
 | openssl 3.6, curl, python, node | the ClientHellos they send (`test/fixtures/clienthello-*.bin`) |
 
