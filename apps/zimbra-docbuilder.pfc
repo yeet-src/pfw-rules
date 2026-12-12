@@ -1,0 +1,66 @@
+// @description Resets public requests for Zimbra's OnlyOffice DocBuilder route.
+// @patches Zimbra Network Edition 10.1.16 to 10.1.20
+// @cve CVE-2026-93646
+// @severity critical
+// @tags zimbra, onlyoffice, rce
+// @knob port  The plaintext HTTP port to guard.
+//
+// Upgrade to ZCS 10.1.21 or later. Its proxy returns 403 for the public
+// /zdocument/<server-id>/docbuilder route before the catch-all document
+// proxy. This rule resets that route before the request reaches the proxy.
+// An editor token for a public Briefcase document could authorize a
+// DocBuilder program; blocking this ingress removes the reported route.
+//
+// zimbra_docbuilder: a connection carrying both the case-sensitive
+// /zdocument/ prefix and a /docbuilder prefix in any letter case. Each
+// path letter may be literal or percent-encoded. NGINX decodes %XX once,
+// merges // and resolves /./ and /../ before testing its locations. The
+// two names are remembered separately because a server ID may put more
+// than the reassembly window's 256 retained bytes between them.
+// The target is an HTTP request path, not a form, multipart or header field;
+// those fields cannot select the DocService route. A query may carry the
+// editor token, but the path decides routing, so the token is not inspected.
+// Raw spaces, tabs and NULs in the target are rejected by NGINX. A plus
+// stays a plus in the path; NGINX does not decode a %25 escape twice.
+//
+// What it costs. This is deliberately as wide as the fixed proxy's block:
+// it also resets GET or a /docbuilder-suffixed path, though DocService
+// registers only POST /docbuilder. Because pfw scans the whole connection,
+// it also resets a search, Referer or uploaded text that quotes both path
+// names, even in separate requests on one connection. Public DocBuilder
+// document creation stops; normal Briefcase viewing and editing paths do
+// not contain both names.
+//
+// Checked against zm-nginx-conf's onlyoffice.common template immediately
+// before and at fix commit dcdfd49171fd, and zm-onlyoffice's
+// DocService/sources/server.js at zimbra-10.1.17 and zimbra-10.1.21.
+// Debian NGINX 1.26.3 was run with those proxy location expressions and
+// asked the harmless paths in the cases below; its answers are saved in
+// test/fixtures/zimbra-nginx-1.26.3-answers.json. Express 4.21.2 was asked
+// route and method spellings for the DocService handler, saved beside it.
+// Complete ZCS and
+// its fixed release were not run, so no differential fuzz was run; this
+// rests on the source, the proxy behavior and the harmless cases below.
+// No exploit was fetched or run.
+//
+// Not covered: a direct connection to OnlyOffice's own listener that
+// bypasses the Zimbra proxy, TLS or HTTP/2 bytes before termination, or a
+// different ingress route that was not in the proxy template. Body transfer
+// or content encoding does not hide this path, which is in the request line.
+// Use this on a plaintext hop after TLS termination; a TLS-only Zimbra
+// listener gives pfw no request path to inspect.
+//
+// Reassembly follows port 80 only. If the port knob is moved, change this
+// number as well or a name split across packets will be missed.
+reassemble 80;
+regex zdocument = "(?-i)(/|%2[fF])(z|%7[aA])(d|%64)(o|%6[fF])(c|%63)(u|%75)(m|%6[dD])(e|%65)(n|%6[eE])(t|%74)(/|%2[fF])";
+regex docbuilder = "(?i)(/|%2f)(d|%64|%44)(o|%6f|%4f)(c|%63|%43)(b|%62|%42)(u|%75|%55)(i|%69|%49)(l|%6c|%4c)(d|%64|%44)(e|%65|%45)(r|%72|%52)";
+filter {
+  if (proto != 6) decide pass;
+  if (dport != knob("port") ?? 80) decide pass;
+  mask m = scan(payload, 4096);
+  if (any(m, zdocument)) flow.r0 = flow.r0 | 1;
+  if (any(m, docbuilder)) flow.r0 = flow.r0 | 2;
+  if (flow.r0 == 3) decide rst("zimbra_docbuilder", 0);
+  decide pass;
+}

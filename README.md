@@ -34,6 +34,7 @@ pick the one for the thing you cannot upgrade yet.
 | a network-exposed Vite 6, 7 or 8 dev server | `apps/vite-virtual-modules.pfc` |
 | UnrealIRCd 6 on a plaintext IRC client port | `apps/unrealircd-label.pfc` |
 | Apache Roller | `apps/roller-xmlrpc.pfc` |
+| Zimbra Network Edition with OnlyOffice Document Editing | `apps/zimbra-docbuilder.pfc` |
 | GeoServer before 2.27.7, 2.28.6 or 3.0.2 | `apps/geoserver-stored-query.pfc` |
 | Struts 2 with Dynamic Method Invocation on | `runtimes/struts-method-prefix.pfc` |
 | Plex Media Server | `apps/plex-timeline-protocol.pfc` |
@@ -74,6 +75,7 @@ One product, one endpoint, one bug.
 |---|---|---|---|
 | [`apps/confluence-remote-api.pfc`](apps/confluence-remote-api.pfc) | Confluence Data Center 1.x–9.x with the Remote API on. CVE-2026-90436, Apache Axis 1.x. In CISA KEV. | Requests for the SOAP API (`soap-axis1`) and the XML-RPC API (`/rpc/xmlrpc`). | 8090 |
 | [`apps/roller-xmlrpc.pfc`](apps/roller-xmlrpc.pfc) | Apache Roller 4.0.0–6.1.4. CVE-2026-129448. In CISA KEV. | Requests for `/roller-services/xmlrpc`. | 8080 |
+| [`apps/zimbra-docbuilder.pfc`](apps/zimbra-docbuilder.pfc) | Zimbra Network Edition 10.1.16–10.1.20 with OnlyOffice Document Editing. CVE-2026-93646. | Connections carrying `/zdocument/` and `/docbuilder`, including encoded path letters. | 80 |
 | [`apps/nextcloud-builtin-code.pfc`](apps/nextcloud-builtin-code.pfc) | Nextcloud's built-in Collabora server (richdocumentscode) before 26.4.303. CVE-2026-110447. In CISA KEV. | Requests for the app's `proxy.php`. | 80 |
 | [`apps/plex-timeline-protocol.pfc`](apps/plex-timeline-protocol.pfc) | Plex Media Server before 1.43.3.10861. CVE-2026-96652, the first step of the Plex2Shell chain. In CISA KEV. | Requests whose `protocol` parameter holds more than a bare word: a colon, a slash, a percent sign. | 32400 |
 | [`apps/onlyoffice-encrypted-upload.pfc`](apps/onlyoffice-encrypted-upload.pfc) | ONLYOFFICE Document Server 5.1.5–5.6.2. CVE-2021-3199. In CISA KEV. | Uploads that begin `ENCRYPTED;` and then name anything but a file extension; with `strict` set, compressed and chunked request bodies as well. | 80 |
@@ -178,8 +180,8 @@ legitimate use of that endpoint: blog clients that post to Roller over
 XML-RPC, WP Rocket beacon reports for page optimizations, Confluence SOAP
 integrations, the guardrail tester in LiteLLM's admin
 UI, document editing through Nextcloud's built-in Collabora, changes to an
-AhsayCBS replication, LocateAndFilter map previews, file copies over FTP with
-mod_copy, the "Test" button on a saved Grafana contact point. `geoserver-stored-query` resets
+AhsayCBS replication, LocateAndFilter map previews, public DocBuilder use in
+Zimbra, file copies over FTP with mod_copy, the "Test" button on a saved Grafana contact point. `geoserver-stored-query` resets
 every stored query called by POST with an XML body, and XML bodies in UTF-16. `react2shell` resets chunked uploads
 to its port. `ruby2shell` resets multipart text fields labelled ISO-8859-1,
 which Apache HttpClient sends by default. `log4shell` resets
@@ -204,6 +206,7 @@ The cases come from running the named software or reading its source, as each ro
 | policy | checked against |
 |---|---|
 | `confluence-remote-api`, `roller-xmlrpc`, `tomcat-strict-path` | Tomcat 9.0: which path spellings reach the same servlet. Confluence and Roller themselves were not run. |
+| `zimbra-docbuilder` | Zimbra's proxy template before and at fix commit dcdfd49171fd; OnlyOffice's `server.js` at tags zimbra-10.1.17 and zimbra-10.1.21; harmless URI spellings sent to Debian NGINX 1.26.3 configured with the vendor's location expressions, and method and route spellings sent to Express 4.21.2. Their replies are in `test/fixtures/zimbra-*-answers.json`; complete Zimbra Network Edition was not run. |
 | `installers`, `nextcloud-builtin-code` | Apache 2.4 with mod_php, which the official Drupal, WordPress and Nextcloud images run: which path spellings execute a PHP file. None of the three products was run, and nginx with PHP-FPM was not checked. For CVE-2026-136716, compared Drupal 11.4.13 and 11.4.14 installer source. The WordPress half follows CISA's and Wordfence's description; the vendor names no path. |
 | `locateandfilter-preview` | Wordfence's CVE record and the LocateAndFilter 1.7.1 source: the direct preview script accepts submitted data. The plugin and its server were not run. |
 | `gpustack-real-ip` | uvicorn, the server GPUStack runs on: which spellings of a header line reach the application. GPUStack was not run. |
