@@ -42,3 +42,16 @@ export const e2e = ({ url }) => [
   { name: "the same as a multipart field", curl: ["-F", "method:a(b)=1", `${url}/hello.action`], want: "cut" },
   { name: "ordinary dynamic method invocation", curl: ["-d", "name=jo&method:save=Save", `${url}/hello.action`], want: "served" },
 ];
+
+/* In the kernel: test/kernel.mjs loads the policy into the real program and
+ * sends these over loopback TCP, each chunk a segment of its own. */
+export async function kernel({ withPolicy, carried, blocked, get, segs, upload, B }) {
+  await withPolicy({}, async () => {
+    await carried("ordinary dynamic method invocation", [get("/hello.action?method:execute"), `POST /hello.action HTTP/1.1\r\nHost: t\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: 24\r\n\r\nname=jo&method:save=Save`]);
+    await carried("a 300 kB upload", segs(upload(300_000)));
+    await blocked("a method: parameter that is not a method name", [get("/hello.action?method:%23a")]);
+    await blocked("split inside the prefix", [`GET /hello.action?x=1&meth`, `od:`, `%23a HTTP/1.1\r\nHost: t\r\n\r\n`]);
+    await blocked("a form body in its own segment, the name encoded", [`POST /hello.action HTTP/1.1\r\nHost: t\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: 17\r\n\r\n`, `%6dethod%3a%23a=1`]);
+    await blocked("a multipart field 9 kB into an upload", [...segs(upload(9000)), `--${B}\r\nContent-Disposition: form-data; name = " method:a(b)"\r\n\r\nx\r\n`]);
+  });
+}

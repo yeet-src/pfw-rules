@@ -56,3 +56,21 @@ export const e2e = ({ url }) => [
   { name: "an ordinary multipart upload", curl: ["-F", "title=holiday", "-F", "tags[]=a", `${url}/upload.php`], want: "served" },
   { name: "multipart=0: an ordinary upload", knobs: { multipart: 0 }, curl: ["-F", "title=holiday", `${url}/upload.php`], want: "cut" },
 ];
+
+/* In the kernel: test/kernel.mjs loads the policy into the real program and
+ * sends these over loopback TCP, each chunk a segment of its own. */
+export async function kernel({ withPolicy, carried, blocked, get, segs, pad, upload, B }) {
+  await withPolicy({}, async () => {
+    await carried("a 300 kB binary upload is carried whole", segs(upload(300_000)));
+    await carried("twenty keep-alive GETs", Array.from({ length: 20 }, (_, i) => get(`/index.php?page=${i}&tags[]=a`)));
+    await blocked("the upload-progress field 9 kB into an upload", [...segs(upload(9000)), `--${B}\r\nContent-Disposition: form-data; name='PHP_SESSION_UPLOAD_PROGRESS'\r\n\r\nx\r\n`]);
+    await blocked("the field name split across two segments", [`--${B}\r\nContent-Disposition: form-data; name=PHP_SESSION_UP`, `LOAD_PROGRESS\r\n\r\nx\r\n`]);
+    await blocked("chunked multipart", [`POST / HTTP/1.1\r\nHost: t\r\nContent-Type: multipart/form-data; boundary=B\r\nTransfer-Encoding: chunked\r\n\r\n`]);
+    await blocked("the two headers 6 kB of padding apart", [`POST / HTTP/1.1\r\nHost: t\r\nContent-Type: multipart/form-data; boundary=B\r\nX-Pad: `, ...segs(pad(6000)), `\r\nTransfer-Encoding:\r\n chunked\r\n\r\n`]);
+    await blocked("a field name nested nine deep, 5 kB in", [...segs(upload(5000)), `--${B}\r\nContent-Disposition: form-data; name="a${"[k]".repeat(9)}"\r\n\r\nx\r\n`]);
+  });
+  await withPolicy({ multipart: 0 }, async () => {
+    await blocked("multipart=0 resets an ordinary upload", segs(upload(2000)));
+    await carried("multipart=0 carries a GET", [get("/index.php")]);
+  });
+}

@@ -29,3 +29,19 @@ export const e2e = ({ url }) => [
   { name: "a request asking to upgrade to h2c", raw: Buffer.from("GET / HTTP/1.1\r\nHost: t\r\nConnection: Upgrade, HTTP2-Settings\r\nUpgrade: h2c\r\nHTTP2-Settings: AAMAAABkAAQAoAAAAAIAAAAA\r\n\r\n", "latin1"), want: "cut" },
   { name: "curl --http1.1", curl: ["--http1.1", `${url}/`], want: "served" },
 ];
+
+/* In the kernel. This policy judges how a connection opens, so these speak
+ * for themselves and not behind the tagged first request the other policies'
+ * cases send: `untagged` puts a plain listener on the port for as long as
+ * they run, and `opens` says whether a connection stayed open. */
+export async function kernel({ withPolicy, untagged, opens, check, get, segs, pad }) {
+  const PREFACE = "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n", SETTINGS = "\x00\x00\x00\x04\x00\x00\x00\x00\x00";
+  await untagged(() => withPolicy({}, async () => {
+    check("an HTTP/1.1 request is carried", await opens([get("/")]));
+    check("a WebSocket upgrade is carried", await opens([get("/", "Connection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\n")]));
+    check("the client preface is reset", !(await opens([PREFACE + SETTINGS, SETTINGS])));
+    check("the preface sent a byte at a time is reset", !(await opens([...PREFACE.slice(0, 14), PREFACE.slice(14) + SETTINGS, SETTINGS])));
+    check("Upgrade: h2c with HTTP2-Settings is reset", !(await opens([get("/", "Connection: Upgrade, HTTP2-Settings\r\nUpgrade: h2c\r\nHTTP2-Settings: AAMAAABkAAQAoAAAAAIAAAAA\r\n"), "x"])));
+    check("...with 6 kB of padding before the settings header", !(await opens([`GET / HTTP/1.1\r\nHost: t\r\nUpgrade:\r\n h2c\r\nX-Pad: `, ...segs(pad(6000)), `\r\nHTTP2-Settings:\r\n\r\n`, "x"])));
+  }));
+}

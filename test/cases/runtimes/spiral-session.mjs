@@ -95,3 +95,18 @@ export const e2e = ({ url }) => [
   { name: "an unrelated cookie with a slash", curl: ["-H", "Cookie: theme=light/dark", `${url}/dashboard`], want: "served" },
   { name: "an ordinary API call", curl: ["-H", "Cookie: sid=abc123", `${url}/api/items`], want: "served" },
 ];
+
+/* In the kernel: test/kernel.mjs loads the policy into the real program and
+ * sends these over loopback TCP, each chunk a segment of its own. */
+export async function kernel({ withPolicy, carried, blocked, get, segs, pad, upload }) {
+  await withPolicy({}, async () => {
+    await carried("an ordinary Spiral page and API call", [get("/dashboard", "Cookie: sid=aB19zy-82,abC\r\n"), get("/api/user", "Cookie: sid=abc123; theme=light/dark\r\n")]);
+    await carried("a 300 kB upload with an ordinary sid", segs(upload(300_000).replace("Content-Length:", "Cookie: sid=abc123\r\nContent-Length:")));
+    await blocked("sid with a separator", [get("/dashboard", "Cookie: sid=alpha/beta\r\n")]);
+    await blocked("the sid name split across two TCP segments", ["GET /dashboard HTTP/1.1\r\nHost: t\r\nCookie: si", "d=alpha/beta\r\n\r\n"]);
+    await blocked("RoadRunner's sid name with a space before equals", ["GET /dashboard HTTP/1.1\r\nHost: t\r\nCookie: sid ", "=alpha/beta\r\n\r\n"]);
+    await blocked("the separator after 6 kB of sid value", ["GET /dashboard HTTP/1.1\r\nHost: t\r\nCookie: sid=", ...segs(pad(6000)), "/beta\r\n\r\n"]);
+    await blocked("six kB of whitespace before the sid name", ["GET /dashboard HTTP/1.1\r\nHost: t\r\nCookie: other=ok;", ...segs(" ".repeat(6000)), "sid=alpha/beta\r\n\r\n"]);
+    await blocked("sid after 6 kB of earlier cookies", ["GET /dashboard HTTP/1.1\r\nHost: t\r\nCookie: ", ...segs("x=y; ".repeat(1200)), "sid=alpha/beta\r\n\r\n"]);
+  });
+}

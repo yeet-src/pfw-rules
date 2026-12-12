@@ -36,3 +36,16 @@ export const e2e = () => [
   { name: "SITE CPTO, a Telnet interrupt inside the word", raw: Buffer.from("SITE CP\xff\xf4TO /var/www/x.php\r\n", "latin1"), want: "cut" },
   { name: "an ordinary command", raw: Buffer.from("USER anonymous\r\n", "latin1"), want: "served" },
 ];
+
+/* In the kernel: test/kernel.mjs loads the policy into the real program and
+ * sends these over loopback TCP, each chunk a segment of its own. */
+export async function kernel({ withPolicy, carried, blocked }) {
+  await withPolicy({}, async () => {
+    await carried("an ordinary session", ["USER anonymous\r\n", "PASS jo@example.test\r\n", "SITE HELP\r\n", "PASV\r\n", "RETR pub/readme.txt\r\n", "\xff\xf4\xff\xf2ABOR\r\n"]);
+    await blocked("SITE CPFR", ["SITE CPFR /etc/passwd\r\n"]);
+    await blocked("SITE CPTO a byte at a time", [..."site cpto /tmp/x\r\n"]);
+    await blocked("Telnet bytes between the letters, split across segments", ["S\xff\xf4I\xff", "\xf4TE \xff\xfb", "\x01C\xff\xf2PFR /etc/passwd\r\n"]);
+    await blocked("200 Telnet sequences before the second word", ["SITE ", "\xff\xf4".repeat(100), "\xff\xf4".repeat(100), "CPFR /x\r\n"]);
+    await blocked("after a login and 12 kB of commands", ["USER jo\r\n", "PASS secret\r\n", ...Array.from({ length: 300 }, (_, i) => `MDTM a-rather-long-file-name-number-${i}.txt\r\n`).join("").match(/[^]{1,1400}/g), "SITE CPFR /home/jo/a\r\n"]);
+  });
+}

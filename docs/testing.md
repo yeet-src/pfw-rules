@@ -66,6 +66,28 @@ or newer, and a pfw-core with `bin/vm.bpf.o` built.
 `test/kernel.mjs` is the test itself; run it directly only where loopback is
 yours to attach to.
 
+A policy's kernel cases are in its own cases file, beside its others:
+`test/cases/dir/name.mjs` exports `kernel`, and is tested on the `port` the
+same file exports. `test/kernel.mjs` names no policy, so a new one adds to
+no file that another change touches.
+
+```js
+export async function kernel({ withPolicy, carried, blocked, get, segs, pad }) {
+  await withPolicy({}, async () => {
+    await carried("ordinary pages", [get("/"), get("/about")]);
+    await blocked("the path split across two segments", [`POST /bad`, `/path HTTP/1.1\r\nHost: t\r\n\r\n`]);
+    await blocked("after 6 kB of padding", [`POST /bad;`, ...segs(pad(6000)), `/path HTTP/1.1\r\nHost: t\r\n\r\n`]);
+  });
+  await withPolicy({ strict: 1 }, async () => { /* the same policy with a knob set */ });
+}
+```
+
+`withPolicy` loads the policy with the knobs given and runs the cases while
+it is loaded. `carried` and `blocked` open one connection and send each
+chunk as a segment of its own. `node test/kernel.mjs --list` runs every
+`kernel` with the kernel left out and prints the cases' names: it works on
+any machine, and shows that a cases file loads and builds its requests.
+
 ## End to end: `test/e2e.mjs`
 
 The test an operator would recognise. It brings the firewall up with

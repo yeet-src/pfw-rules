@@ -146,7 +146,7 @@ export default function ({ f, run, stream, ok }) {
   stream(f, "a megabyte WRITE, segment by segment", segs, "pass", nfs);
 }
 
-/* The same builders, for test/kernel.mjs. */
+/* The same builders, for `kernel` below. */
 export const wire = { rec, call, createSession, sequence, putrootfh, getfh, getattr, write, linux };
 
 /* Sent through a firewall enforcing this policy with `pfw apply -f` (test/e2e.mjs). */
@@ -155,3 +155,35 @@ export const e2e = () => [
   { name: "the one Linux's client sends", raw: rec(linux("4.1")), want: "served" },
   { name: "Linux's own, with the floor knob raised past it", knobs: { floor: 8192 }, raw: rec(linux("4.1")), want: "cut" },
 ];
+
+/* In the kernel: test/kernel.mjs loads the policy into the real program and
+ * sends these over loopback TCP, each chunk a segment of its own. */
+export async function kernel({ withPolicy, carried, blocked, segs, noise }) {
+  await withPolicy({}, async () => {
+    /* RPC is binary: the builders are the cases file's, and each segment goes out as the bytes it is */
+    const { rec, call, createSession, sequence, putrootfh, getfh, getattr, write, linux } = wire;
+    const l1 = (b) => Buffer.from(b).toString("latin1");
+    const small = l1(rec(call([sequence, putrootfh, getfh, getattr])));
+    const bad = l1(rec(call([createSession(80)])));
+    await carried("the session Linux's client opens, then twenty calls", [l1(rec(linux("4.1"))), ...Array(20).fill(small)]);
+    await carried("a 300 kB WRITE", segs(l1(rec(call([sequence, write(Buffer.from(noise(300_000), "latin1"))])))));
+    await blocked("a CREATE_SESSION asking for an 80-byte cache", [bad]);
+    await blocked("the same, changed from Linux's own", [l1(rec(linux("4.2", 80)))]);
+    await blocked("split across two segments, inside the header", [bad.slice(0, 50), bad.slice(50)]);
+    await blocked("split inside the number itself", [bad.slice(0, bad.indexOf("\0\0\0\x2b") + 34), bad.slice(bad.indexOf("\0\0\0\x2b") + 34)]);
+    await blocked("a few bytes at a time", bad.match(/[^]{1,7}/g));
+    await blocked("behind other calls in one segment", [small.repeat(5) + bad]);
+    await blocked("after 12 kB of ordinary calls", [...segs(small.repeat(100)), bad]);
+    await blocked("after a 300 kB WRITE", [...segs(l1(rec(call([sequence, write(Buffer.from(noise(300_000), "latin1"))])))), bad]);
+    await blocked("sixth in its COMPOUND", [l1(rec(call([sequence, putrootfh, getfh, getattr, getattr, createSession(80)])))]);
+    await blocked("behind a 300 kB WRITE in the same COMPOUND", [...segs(l1(rec(call([sequence, putrootfh, write(Buffer.from(noise(300_000), "latin1")), createSession(80)]))))]);
+    await blocked("deep, and a few bytes at a time", l1(rec(call([sequence, putrootfh, getfh, createSession(80)]))).match(/[^]{1,7}/g));
+    await blocked("sent as two RPC fragments", [l1(Buffer.concat([rec(call([createSession(80)]).subarray(0, 60), false), rec(call([createSession(80)]).subarray(60))]))]);
+  });
+  await withPolicy({ floor: 8192 }, async () => {
+    const { rec, call, createSession, linux } = wire;
+    const l1 = (b) => Buffer.from(b).toString("latin1");
+    await carried("floor knob at 8192: a cache of 8192 is let through", [l1(rec(call([createSession(8192)])))]);
+    await blocked("floor knob at 8192: Linux's own 7584 is not", [l1(rec(linux("4.1")))]);
+  });
+}

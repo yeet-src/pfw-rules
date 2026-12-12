@@ -33,3 +33,17 @@ export const e2e = ({ url }) => [
   { name: "the same, encoded", curl: ["-X", "PUT", "-F", "file=@/etc/hostname", `${url}/datastore%2fimage?im%61ge=%2e%2e%2ftmp%2fx`], want: "cut" },
   { name: "an upload to an ordinary ID", curl: ["-X", "PUT", "-F", "file=@/etc/hostname", `${url}/datastore/image?image=scan_001.nii.gz`], want: "served" },
 ];
+
+/* In the kernel: test/kernel.mjs loads the policy into the real program and
+ * sends these over loopback TCP, each chunk a segment of its own. */
+export async function kernel({ withPolicy, carried, blocked, get, segs, pad, upload }) {
+  await withPolicy({}, async () => {
+    const put = (t, len = 2000) => upload(len).replace("POST /upload.php", "PUT " + t);
+    await carried("a 300 kB upload to an ordinary ID", segs(put("/datastore/image?image=scan_001.nii.gz", 300_000)));
+    await carried("the info and dataset routes", [get("/datastore/image/info?image=scan_001"), get("/datastore/dataset"), get("/datastore/?output=all")]);
+    await blocked("image=../../../tmp/x", segs(put("/datastore/image?image=../../../tmp/x")));
+    await blocked("encoded dots and slashes, encoded route", segs(put("/datastore%2fimage?im%61ge=%2e%2e%2f%2e%2e%2ftmp%2fx")));
+    await blocked("the request line split inside the traversal", [`PUT /datastore/image?image=.`, `./.`, `./tmp/x HTTP/1.1\r\nHost: t\r\n\r\n`]);
+    await blocked("after 12 kB of ordinary requests", [...Array.from({ length: 30 }, (_, i) => get(`/datastore/image?image=scan_${i}`, `X-Pad: ${pad(350)}\r\n`)), `PUT /datastore/label?image=a&tag=..%2f..%2fx HTTP/1.1\r\nHost: t\r\n\r\n`]);
+  });
+}
