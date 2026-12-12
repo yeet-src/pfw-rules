@@ -25,6 +25,7 @@ pick the one for the thing you cannot upgrade yet.
 | Node.js | `runtimes/node2shell.pfc` |
 | Next.js 15 or 16, or React Server Components | `runtimes/react2shell.pfc` |
 | Ruby: Rails, Sinatra or any Rack app | `runtimes/ruby2shell.pfc` |
+| Spiral Framework with file-backed sessions | `runtimes/spiral-session.pfc` |
 | Java, any application | `runtimes/java4shell.pfc`; with an old Log4j, `runtimes/log4shell.pfc`; on Tomcat, `runtimes/tomcat-strict-path.pfc` |
 | Confluence Data Center | `apps/confluence-remote-api.pfc` |
 | Grafana before 13.3.2, 13.2.7, 13.1.11, 13.0.14 or 12.4.16 | `apps/grafana-secrets.pfc` |
@@ -107,6 +108,7 @@ A language runtime, library or server that every application on it shares.
 | [`runtimes/ruby2shell.pfc`](runtimes/ruby2shell.pfc) | Ruby before 3.3.14, 3.4.13, 4.0.10, under Rack. CVE-2026-132825, the case-mapping overflow. | Multipart fields whose own `Content-Type` is `text/plain` with a legacy single-byte `charset` (ISO-8859-x, Windows-125x), however padded. | 3000 |
 | [`runtimes/java4shell.pfc`](runtimes/java4shell.pfc) | OpenJDK 17.0.6+, 21, 25, 27 on x86-64 with AVX-512 VBMI. CVE-2026-114938. | Base64 of the one shape that reaches the decoder bug: a 1–3 character tail ending in `=` after whole 64-character blocks. No encoder produces it. | 8080 |
 | [`runtimes/aspnet-anticsrf.pfc`](runtimes/aspnet-anticsrf.pfc) | Idunno.AntiCsrf 0.9.1, an abandoned ASP.NET library. CVE-2026-131914. Exploited; there will be no fix. | A `__CSRFTOKEN` form field holding anything but the serialized string the module itself writes. | 80 |
+| [`runtimes/spiral-session.pfc`](runtimes/spiral-session.pfc) | Spiral Framework/session before 3.13.1 and 3.14.0–3.17.0 with file-backed sessions. CVE-2026-77402. | A default `sid` cookie containing a byte outside the fixed ID alphabet, or more than 128 raw bytes. | 8080 |
 | [`runtimes/struts-method-prefix.pfc`](runtimes/struts-method-prefix.pfc) | Struts 2.3.20–2.3.28 with Dynamic Method Invocation on. CVE-2016-3081 (S2-032). In CISA KEV. | A `method:` parameter or multipart field followed by anything that is not a method name. | 8080 |
 | [`runtimes/log4shell.pfc`](runtimes/log4shell.pfc) | Log4j 2.0-beta9–2.14.1. CVE-2021-44228, CVE-2021-45046. | `${jndi`, `${` with a built-in lookup name, and `${name:-value}`, raw, percent-encoded or as JSON `\u` escapes. | 8080 |
 | [`runtimes/tomcat-strict-path.pfc`](runtimes/tomcat-strict-path.pfc) | Any application on Tomcat. Hardening, no single CVE. | Paths Tomcat rewrites before routing: `;parameters`, `//`, `/./`, `/../`, percent-encoded letters. | 8080 |
@@ -204,6 +206,7 @@ The cases come from running the real software and recording what it accepts:
 | `log4shell` | Log4j 2.14.1: which of 25 lookup spellings made the logger connect out. All 17 that did are reset. |
 | `java4shell` | The shape shirudo's `java-base64` guard refuses inside the JVM, and OpenJDK 17: its decoder refuses every form of it, and no encoder output of 1 to 5,000 bytes has it. Not run on an affected x86-64 JVM. |
 | `aspnet-anticsrf` | Mandiant's description of how the module writes its token, and real .NET Framework on a Windows runner in CI (`test/dotnet/TokenLayout.cs`): what that token looks like, that no other type looks like it, and that what follows a string is not read. The module itself was not run. |
+| `spiral-session` | Spiral 3.17.0 and 3.17.1 source for the `sid` cookie, validator and file handler; PHP 8.4.28's cookie parser on localhost for harmless spellings; RoadRunner's cookie mapping source. A complete Spiral server was not run because Packagist was unreachable. |
 | `monai-label`, `litellm-guardrails` | FastAPI on uvicorn, the stack both run on: how paths are routed and queries decoded. Neither product was run. |
 | `struts-method-prefix` | Struts 2.3.28 on Jetty, an affected build with Dynamic Method Invocation on: which spellings of the `method:` prefix it reads, from a query, a form body and a multipart field. Asked with ordinary method names; no exploit was sent. |
 | `plex-timeline-protocol` | Plex Media Server 1.43.5, the fixed build, with a player registered: which spellings of the `protocol` parameter it reads, by the refusals in its log. No recorded session of a real Plex client was replayed. |
