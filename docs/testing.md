@@ -132,6 +132,7 @@ case is named below. Those answers and source checks are the cases:
 | asked | what it showed |
 |---|---|
 | Tomcat 9.0 | which path spellings reach the same servlet |
+| Zimbra proxy template before and at dcdfd49171fd; Debian NGINX 1.26.3; OnlyOffice `server.js` at zimbra-10.1.17 and zimbra-10.1.21; Express 4.21.2 | which `/zdocument/<server-id>/docbuilder` spellings the fixed proxy blocks, and which methods the DocService route registers (`test/fixtures/zimbra-*-answers.json`). Complete Zimbra Network Edition was not run; the source and harmless proxy/route requests support `apps/zimbra-docbuilder.pfc`. |
 | WP Rocket v3.24.1/v3.24.2 source, WordPress 6.9, Debian PHP 8.4.28 | The beacon action registration, WordPress dispatch, and query/form/multipart parsing for `cms/wp-rocket-beacon.pfc` (`test/fixtures/wp-rocket-php-8.4.28-answers.json`); no packaged fixed WP Rocket release was run, so no differential fuzz script or saved server answers exist |
 | PHP 8.3 under Apache 2.4 | which multipart spellings are parsed, and how deep names nest |
 | Log4j 2.14.1 | which strings make the logger open a connection (`test/fixtures/log4j-2.14.1-lookups.json`) |
