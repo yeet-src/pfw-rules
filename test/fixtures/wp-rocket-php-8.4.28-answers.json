@@ -1,0 +1,312 @@
+{
+  "product": "PHP request parser, not WP Rocket",
+  "version": "8.4.28-1~deb13u1",
+  "installed_from": "https://deb.debian.org/debian-security/ (php8.4-cli Debian package, extracted under /tmp/pfw-php)",
+  "server": "php8.4 -n -S 127.0.0.1:49099 with a script that JSON-encoded $_GET, $_POST and $_REQUEST",
+  "cases": [
+    {
+      "name": "query-plain",
+      "method": "POST",
+      "target": "/?action=rocket_beacon",
+      "content_type": "text/plain",
+      "body": "",
+      "status": 200,
+      "get_action": "rocket_beacon",
+      "post_action": null,
+      "request_action": "rocket_beacon"
+    },
+    {
+      "name": "query-encoded",
+      "method": "POST",
+      "target": "/?%61c%74ion=rock%65t_bea%63on",
+      "content_type": "text/plain",
+      "body": "",
+      "status": 200,
+      "get_action": "rocket_beacon",
+      "post_action": null,
+      "request_action": "rocket_beacon"
+    },
+    {
+      "name": "query-nul-key",
+      "method": "POST",
+      "target": "/?action%00x=rocket_beacon",
+      "content_type": "text/plain",
+      "body": "",
+      "status": 200,
+      "get_action": "rocket_beacon",
+      "post_action": null,
+      "request_action": "rocket_beacon"
+    },
+    {
+      "name": "query-double-encoded",
+      "method": "POST",
+      "target": "/?action=rocket%255fbeacon",
+      "content_type": "text/plain",
+      "body": "",
+      "status": 200,
+      "get_action": "rocket%5fbeacon",
+      "post_action": null,
+      "request_action": "rocket%5fbeacon"
+    },
+    {
+      "name": "query-plus",
+      "method": "POST",
+      "target": "/?action=rocket+beacon",
+      "content_type": "text/plain",
+      "body": "",
+      "status": 200,
+      "get_action": "rocket beacon",
+      "post_action": null,
+      "request_action": "rocket beacon"
+    },
+    {
+      "name": "query-repeat-first",
+      "method": "POST",
+      "target": "/?action=rocket_beacon&action=heartbeat",
+      "content_type": "text/plain",
+      "body": "",
+      "status": 200,
+      "get_action": "heartbeat",
+      "post_action": null,
+      "request_action": "heartbeat"
+    },
+    {
+      "name": "query-repeat-last",
+      "method": "POST",
+      "target": "/?action=heartbeat&action=rocket_beacon",
+      "content_type": "text/plain",
+      "body": "",
+      "status": 200,
+      "get_action": "rocket_beacon",
+      "post_action": null,
+      "request_action": "rocket_beacon"
+    },
+    {
+      "name": "form-plain",
+      "method": "POST",
+      "target": "/",
+      "content_type": "application/x-www-form-urlencoded",
+      "body": "action=rocket_beacon",
+      "status": 200,
+      "get_action": null,
+      "post_action": "rocket_beacon",
+      "request_action": "rocket_beacon"
+    },
+    {
+      "name": "form-encoded",
+      "method": "POST",
+      "target": "/",
+      "content_type": "application/x-www-form-urlencoded",
+      "body": "%61ction=rocket%5Fbeacon",
+      "status": 200,
+      "get_action": null,
+      "post_action": "rocket_beacon",
+      "request_action": "rocket_beacon"
+    },
+    {
+      "name": "form-nul-key",
+      "method": "POST",
+      "target": "/",
+      "content_type": "application/x-www-form-urlencoded",
+      "body": "action%00x=rocket_beacon",
+      "status": 200,
+      "get_action": null,
+      "post_action": "rocket_beacon",
+      "request_action": "rocket_beacon"
+    },
+    {
+      "name": "form-semicolon",
+      "method": "POST",
+      "target": "/",
+      "content_type": "application/x-www-form-urlencoded",
+      "body": "x=1;action=rocket_beacon",
+      "status": 200,
+      "get_action": null,
+      "post_action": null,
+      "request_action": null
+    },
+    {
+      "name": "form-repeat-last",
+      "method": "POST",
+      "target": "/",
+      "content_type": "application/x-www-form-urlencoded",
+      "body": "action=heartbeat&action=rocket_beacon",
+      "status": 200,
+      "get_action": null,
+      "post_action": "rocket_beacon",
+      "request_action": "rocket_beacon"
+    },
+    {
+      "name": "form-overrides-query",
+      "method": "POST",
+      "target": "/?action=heartbeat",
+      "content_type": "application/x-www-form-urlencoded",
+      "body": "action=rocket_beacon",
+      "status": 200,
+      "get_action": "heartbeat",
+      "post_action": "rocket_beacon",
+      "request_action": "rocket_beacon"
+    },
+    {
+      "name": "json",
+      "method": "POST",
+      "target": "/",
+      "content_type": "application/json",
+      "body": "{\"action\":\"rocket_beacon\"}",
+      "status": 200,
+      "get_action": null,
+      "post_action": null,
+      "request_action": null
+    },
+    {
+      "name": "get-with-body",
+      "method": "GET",
+      "target": "/",
+      "content_type": "application/x-www-form-urlencoded",
+      "body": "action=rocket_beacon",
+      "status": 200,
+      "get_action": null,
+      "post_action": null,
+      "request_action": null
+    },
+    {
+      "name": "multipart-quoted",
+      "method": "POST",
+      "target": "/",
+      "content_type": "multipart/form-data; boundary=B",
+      "body": "--B\r\nContent-Disposition: form-data; name=\"action\"\r\n\r\nrocket_beacon\r\n--B--\r\n",
+      "status": 200,
+      "get_action": null,
+      "post_action": "rocket_beacon",
+      "request_action": "rocket_beacon"
+    },
+    {
+      "name": "multipart-bare",
+      "method": "POST",
+      "target": "/",
+      "content_type": "multipart/form-data; boundary=B",
+      "body": "--B\r\nContent-Disposition: form-data; name=action\r\n\r\nrocket_beacon\r\n--B--\r\n",
+      "status": 200,
+      "get_action": null,
+      "post_action": "rocket_beacon",
+      "request_action": "rocket_beacon"
+    },
+    {
+      "name": "multipart-single-quoted",
+      "method": "POST",
+      "target": "/",
+      "content_type": "multipart/form-data; boundary=B",
+      "body": "--B\r\nContent-Disposition: form-data; name='action'\r\n\r\nrocket_beacon\r\n--B--\r\n",
+      "status": 200,
+      "get_action": null,
+      "post_action": "rocket_beacon",
+      "request_action": "rocket_beacon"
+    },
+    {
+      "name": "multipart-upper-NAME",
+      "method": "POST",
+      "target": "/",
+      "content_type": "multipart/form-data; boundary=B",
+      "body": "--B\r\nContent-Disposition: form-data; NAME=\"action\"\r\n\r\nrocket_beacon\r\n--B--\r\n",
+      "status": 200,
+      "get_action": null,
+      "post_action": "rocket_beacon",
+      "request_action": "rocket_beacon"
+    },
+    {
+      "name": "multipart-leading-space",
+      "method": "POST",
+      "target": "/",
+      "content_type": "multipart/form-data; boundary=B",
+      "body": "--B\r\nContent-Disposition: form-data; name=\" action\"\r\n\r\nrocket_beacon\r\n--B--\r\n",
+      "status": 200,
+      "get_action": null,
+      "post_action": "rocket_beacon",
+      "request_action": "rocket_beacon"
+    },
+    {
+      "name": "multipart-raw-nul",
+      "method": "POST",
+      "target": "/",
+      "content_type": "multipart/form-data; boundary=B",
+      "body": "--B\r\nContent-Disposition: form-data; name=\"action\u0000x\"\r\n\r\nrocket_beacon\r\n--B--\r\n",
+      "status": 200,
+      "get_action": null,
+      "post_action": "rocket_beacon",
+      "request_action": "rocket_beacon"
+    },
+    {
+      "name": "multipart-percent-name",
+      "method": "POST",
+      "target": "/",
+      "content_type": "multipart/form-data; boundary=B",
+      "body": "--B\r\nContent-Disposition: form-data; name=\"%61ction\"\r\n\r\nrocket_beacon\r\n--B--\r\n",
+      "status": 200,
+      "get_action": null,
+      "post_action": null,
+      "request_action": null
+    },
+    {
+      "name": "multipart-array-name",
+      "method": "POST",
+      "target": "/",
+      "content_type": "multipart/form-data; boundary=B",
+      "body": "--B\r\nContent-Disposition: form-data; name=\"action[]\"\r\n\r\nrocket_beacon\r\n--B--\r\n",
+      "status": 200,
+      "get_action": null,
+      "post_action": [
+        "rocket_beacon"
+      ],
+      "request_action": [
+        "rocket_beacon"
+      ]
+    }
+  ],
+  "transport_probes": [
+    {
+      "name": "action key case",
+      "request": "application/x-www-form-urlencoded body Action=rocket_beacon",
+      "request_action": null
+    },
+    {
+      "name": "action value case",
+      "request": "application/x-www-form-urlencoded body action=Rocket_Beacon",
+      "request_action": "Rocket_Beacon"
+    },
+    {
+      "name": "Latin-1 label",
+      "request": "application/x-www-form-urlencoded; charset=ISO-8859-1, ASCII body action=rocket_beacon",
+      "request_action": "rocket_beacon"
+    },
+    {
+      "name": "UTF-8 label",
+      "request": "application/x-www-form-urlencoded; charset=UTF-8, ASCII body action=rocket_beacon",
+      "request_action": "rocket_beacon"
+    },
+    {
+      "name": "UTF-16LE body",
+      "request": "application/x-www-form-urlencoded; charset=UTF-16LE, UTF-16LE encoded body action=rocket_beacon",
+      "request_action": null
+    },
+    {
+      "name": "XML body",
+      "request": "application/xml body <action>rocket_beacon</action>",
+      "request_action": null
+    },
+    {
+      "name": "header only",
+      "request": "Action: rocket_beacon header, empty text/plain body",
+      "request_action": null
+    },
+    {
+      "name": "chunked single token",
+      "request": "Transfer-Encoding: chunked with one action=rocket_beacon chunk",
+      "request_action": "rocket_beacon"
+    },
+    {
+      "name": "chunked split token",
+      "request": "Transfer-Encoding: chunked with action=rocket_ and beacon in separate chunks",
+      "request_action": "rocket_beacon"
+    }
+  ]
+}

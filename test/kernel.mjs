@@ -22,7 +22,7 @@ const root = new URL("../", import.meta.url);
 /* Each policy is tested on its own default port, because that is the port its
  * `reassemble N;` follows. Ports below 1024 need root, or a namespace where
  * net.ipv4.ip_unprivileged_port_start is 0, which in-namespace.sh sets. */
-const PORTS = {"ai/litellm-guardrails.pfc": 4000, "ai/monai-label.pfc": 8000, "apps/confluence-remote-api.pfc": 8090, "apps/roller-xmlrpc.pfc": 8080, "apps/unrealircd-label.pfc": 6667, "apps/vite-virtual-modules.pfc": 5173, "cms/php-object-injection.pfc": 80, "http/crawlers.pfc": 80, "http/h2c.pfc": 80, "runtimes/aspnet-anticsrf.pfc": 80, "runtimes/log4shell.pfc": 8080, "runtimes/php2shell.pfc": 80, "runtimes/spiral-session.pfc": 8080, "runtimes/tomcat-strict-path.pfc": 8080, "tls/legacy-clients.pfc": 443,
+const PORTS = {"ai/litellm-guardrails.pfc": 4000, "ai/monai-label.pfc": 8000, "apps/confluence-remote-api.pfc": 8090, "apps/roller-xmlrpc.pfc": 8080, "apps/unrealircd-label.pfc": 6667, "apps/vite-virtual-modules.pfc": 5173, "cms/php-object-injection.pfc": 80, "cms/wp-rocket-beacon.pfc": 80, "http/crawlers.pfc": 80, "http/h2c.pfc": 80, "runtimes/aspnet-anticsrf.pfc": 80, "runtimes/log4shell.pfc": 8080, "runtimes/php2shell.pfc": 80, "runtimes/spiral-session.pfc": 8080, "runtimes/tomcat-strict-path.pfc": 8080, "tls/legacy-clients.pfc": 443,
   "apps/plex-timeline-protocol.pfc": 32400, "runtimes/struts-method-prefix.pfc": 8080, "apps/ahsaycbs-update-receivers.pfc": 80, "ftp/proftpd-mod-copy.pfc": 21, "apps/nfsd-session-cache.pfc": 2049, "apps/onlyoffice-encrypted-upload.pfc": 80, "apps/grafana-secrets.pfc": 3000, "runtimes/react2shell.pfc": 3000, "runtimes/ruby2shell.pfc": 3000};
 let PORT = 0;
 const only = process.argv.slice(2);
@@ -109,6 +109,17 @@ try {
     await blocked("percent-encoded letters and a path parameter", [`POST /roller%2dservices;a=b/xmlrp%63 HTTP/1.1\r\nHost: t\r\n\r\n`]);
     await blocked("the two segments 6 kB of path parameter apart", [`POST /roller-services;`, ...segs(pad(6000)), `/xmlrpc HTTP/1.1\r\nHost: t\r\n\r\n`]);
     await blocked("after 12 kB of ordinary requests on the connection", [...Array.from({ length: 30 }, (_, i) => get(`/roller/myblog/entry/post-${i}`, `X-Pad: ${pad(350)}\r\n`)), `POST /roller-services/xmlrpc HTTP/1.1\r\nHost: t\r\n\r\n`]);
+  });
+
+  await withPolicy("cms/wp-rocket-beacon.pfc", {}, async () => {
+    const beacon = (body = "action=rocket_beacon") => `POST /wp-admin/admin-ajax.php HTTP/1.1\r\nHost: t\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: ${body.length}\r\n\r\n${body}`;
+    await carried("WordPress pages and ordinary AJAX", [get("/"), get("/wp-admin/"), beacon("action=heartbeat"), beacon("action=rocket_check_beacon")]);
+    await carried("an ordinary 300 kB upload", segs(upload(300_000)));
+    await blocked("WP Rocket's beacon action", [beacon()]);
+    await blocked("the script name split across two TCP segments", [`POST /wp-admin/admin-aj`, `ax.php HTTP/1.1\r\nHost: t\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: 20\r\n\r\naction=rocket_beacon`]);
+    await blocked("the action name and value split across TCP segments", [`POST /wp-admin/admin-ajax.php HTTP/1.1\r\nHost: t\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: 20\r\n\r\nact`, `ion=rocket_bea`, `con`]);
+    await blocked("action after 6 kB of an earlier value", [`POST /wp-admin/admin-ajax.php HTTP/1.1\r\nHost: t\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: 6023\r\n\r\nx=`, ...segs(pad(6000)), `&action=rocket_beacon`]);
+    await blocked("after 12 kB of ordinary requests", [...Array.from({ length: 30 }, (_, i) => get(`/post/${i}`, `X-Pad: ${pad(350)}\r\n`)), beacon()]);
   });
 
   await withPolicy("apps/confluence-remote-api.pfc", {}, async () => {
