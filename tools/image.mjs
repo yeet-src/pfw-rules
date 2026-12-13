@@ -3,7 +3,7 @@
  * list of tarballs, and a registry hands them out over HTTPS.
  *
  *   node tools/image.mjs pull docker.osgeo.org/geoserver:2.28.6.1 /workspace/geoserver
- *   node tools/image.mjs graft /workspace/geoserver
+ *   node tools/image.mjs enter /workspace/geoserver
  *   sh /workspace/geoserver/.start.sh
  *
  * `pull` fetches the image for linux/amd64, checks each layer against its
@@ -11,20 +11,22 @@
  * what the image says about itself to .image.json there: its command, its
  * environment, the directory it starts in and its ports.
  *
- * `graft` is for a machine that may not chroot. It links into this
- * machine's own tree every path the image has and this machine lacks, so
- * that the image's programs find their files where they expect them:
- * /opt/java, /usr/local/tomcat, a library this machine does not have. A
- * path this machine has already is left alone, so the machine's own
- * programs go on working. It writes .start.sh, which starts the server as
- * the image would, and .grafted, the links it made. It needs a machine
- * whose own tree may be written, as a sandbox's is: never run it on a
- * machine you mean to keep.
+ * `enter` writes .start.sh, which starts the server as the image would,
+ * with the directory as its /. It needs no root and no Docker: a user
+ * namespace (`unshare -r -m`) makes the caller root over the unpacked
+ * files alone, and `chroot` is then allowed. Nothing outside the directory
+ * is written. A variable set before .start.sh replaces the image's own.
+ *
+ * The namespace holds one user, its root. A server that hands its files
+ * to another user or becomes one as it starts (nginx to `nginx`, postgres
+ * to `postgres`) fails there with "Invalid argument": start it with the
+ * image's own switch for staying root where it has one, or run its
+ * program directly and not through its entrypoint.
  *
  * Give `pull` a directory with room: an image is often a gigabyte.
  */
 import { createHash } from "node:crypto";
-import { createWriteStream, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -133,42 +135,39 @@ async function pull(image, dir) {
   console.log(`unpacked in ${dir}\n  digest   ${digest}\n  command  ${[...about.entrypoint, ...about.cmd].join(" ")}\n  workdir  ${about.workdir}\n  ports    ${about.ports.join(" ") || "none named"}\n  user     ${about.user}`);
 }
 
-// What the machine keeps for itself: nothing of the image goes over these.
-const OWN = new Set(["proc", "sys", "dev", "tmp", "run", "workspace", "home", "root", "mnt", "media", "boot"]);
-
-function graft(dir) {
+// The image is entered, not installed: a user namespace makes whoever runs
+// this root over the unpacked files and nothing else, and in a mount
+// namespace of its own the directory becomes /. The machine's /proc and
+// /dev are bound in, and its resolv.conf and hosts, so that the server
+// finds the network the machine has. Nothing is written outside the
+// directory, and the mounts go when the server ends.
+function enter(dir) {
   const about = JSON.parse(readFileSync(join(dir, ".image.json"), "utf8"));
-  const made = [];
-  const walk = (rel) => {
-    let names = [];
-    // A directory of the image's that may not be read holds nothing to link.
-    try { names = readdirSync(join(dir, rel)); } catch {}
-    for (const name of names) {
-      if (rel === "" && (OWN.has(name) || name.startsWith(".image") || name === ".start.sh" || name === ".grafted")) continue;
-      const theirs = join(dir, rel, name), ours = join("/", rel, name);
-      let here = null;
-      try { here = lstatSync(ours); } catch {}
-      if (!here) { symlinkSync(theirs, ours); made.push(ours); continue; }
-      // Both have it. Go in only where both are real directories: a file
-      // of this machine's stays, and so does a link of either's.
-      let into = false;
-      try { into = !lstatSync(theirs).isSymbolicLink() && lstatSync(theirs).isDirectory() && statSync(ours).isDirectory(); } catch {}
-      if (into) walk(join(rel, name));
-    }
-  };
-  walk("");
-  writeFileSync(join(dir, ".grafted"), made.join("\n") + "\n");
-
   const quote = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
   const command = [...about.entrypoint, ...about.cmd];
   if (!command.length) fail(`${about.image} names no command: start it by hand`);
-  const lines = ["#!/bin/sh", `# ${about.image} (${about.digest}), as the image starts itself.`, ...about.env.map((e) => `export ${e.slice(0, e.indexOf("="))}=${quote(e.slice(e.indexOf("=") + 1))}`), `cd ${quote(about.workdir)}`, `exec ${command.map(quote).join(" ")}`];
-  writeFileSync(join(dir, ".start.sh"), lines.join("\n") + "\n", { mode: 0o755 });
-  console.log(`${made.length} paths of ${about.image} linked into this machine; they are listed in ${join(dir, ".grafted")}\nstart it with: sh ${join(dir, ".start.sh")}\n  ports    ${about.ports.join(" ") || "none named"}`);
-  if (about.user !== "root" && about.user !== "0") console.log(`  the image runs as ${about.user}; here it runs as you`);
+  // A variable the caller has set stays as set: `INSTALL_EXTENSIONS=true sh .start.sh`.
+  const env = about.env.map((e) => { const k = e.slice(0, e.indexOf("=")); return `[ -n "\${${k}+x}" ] || ${k}=${quote(e.slice(e.indexOf("=") + 1))}; export ${k}`; });
+  writeFileSync(join(dir, ".image-run.sh"), ["#!/bin/sh", `# Inside ${about.image}: its environment, its directory, its command.`, ...env, `cd ${quote(about.workdir)}`, `exec ${command.map(quote).join(" ")}`].join("\n") + "\n", { mode: 0o755 });
+  const start = `#!/bin/sh
+# ${about.image} (${about.digest}), as the image starts itself.
+d=${quote(dir)}
+exec unshare -r -m sh -c '
+mkdir -p "$0/proc" "$0/dev" "$0/etc" "$0/tmp"
+mount --rbind /proc "$0/proc" && mount --rbind /dev "$0/dev" || { echo "image: this machine does not let a user namespace mount" >&2; exit 1; }
+for f in /etc/resolv.conf /etc/hosts; do
+  [ -L "$0$f" ] && rm -f "$0$f"
+  [ -e "$0$f" ] || : > "$0$f"
+  mount --bind "$f" "$0$f"
+done
+exec chroot "$0" /bin/sh /.image-run.sh' "$d"
+`;
+  writeFileSync(join(dir, ".start.sh"), start, { mode: 0o755 });
+  console.log(`start it with: sh ${join(dir, ".start.sh")}\n  ports    ${about.ports.join(" ") || "none named"}\n  a variable set before it replaces the image's: INSTALL_EXTENSIONS=true sh ${join(dir, ".start.sh")}`);
+  console.log("  the namespace has one user, its root: a server that changes user as it starts fails with \"Invalid argument\"");
 }
 
 const [verb, a, b] = process.argv.slice(2);
 if (verb === "pull" && a && b) await pull(a, b);
-else if (verb === "graft" && a) graft(a);
-else { console.error("usage: node tools/image.mjs pull <image> <directory>\n       node tools/image.mjs graft <directory>"); process.exit(2); }
+else if (verb === "enter" && a) enter(a);
+else { console.error("usage: node tools/image.mjs pull <image> <directory>\n       node tools/image.mjs enter <directory>"); process.exit(2); }
