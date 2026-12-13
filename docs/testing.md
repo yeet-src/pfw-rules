@@ -164,6 +164,18 @@ docker run -d -p 8080:8080 vulhub/struts2:2.3.28 && node test/real/struts.mjs 80
 sudo node test/real/nfs.mjs 2049   # Linux, with nfsd exporting an fsid=0 directory to 127.0.0.1, `insecure`
 ```
 
+Where there is no Docker, as on the machine an agent writes a policy on,
+`tools/image.mjs` runs the same image without it. `pull` fetches the image's
+layers from its registry and unpacks them; `graft` links what the image has
+and the machine lacks into the machine's own tree, since such a machine may
+not `chroot`, and writes a script that starts the server as the image would.
+It is for a sandbox that is thrown away afterwards, never a machine you keep.
+
+```sh
+node tools/image.mjs pull docker.osgeo.org/geoserver:2.28.6.1 /workspace/geoserver
+node tools/image.mjs graft /workspace/geoserver && sh /workspace/geoserver/.start.sh &
+```
+
 A script can also put spellings nobody thought of to its server.
 `test/real/fuzz.mjs` makes a few thousand from the plain name, by a
 generator with a seed: letters in the other case, percent-encoded once and
