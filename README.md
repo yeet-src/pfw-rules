@@ -35,7 +35,7 @@ pick the one for the thing you cannot upgrade yet.
 | UnrealIRCd 6 on a plaintext IRC client port | `apps/unrealircd-label.pfc` |
 | Apache Roller | `apps/roller-xmlrpc.pfc` |
 | Zimbra Network Edition with OnlyOffice Document Editing | `apps/zimbra-docbuilder.pfc` |
-| GeoServer before 2.27.7, 2.28.6 or 3.0.2 | `apps/geoserver-stored-query.pfc` |
+| GeoServer before 2.27.7, 2.28.6 or 3.0.2 | `apps/geoserver-stored-query.pfc` for WFS; `apps/geoserver-wps-execute.pfc` for WPS with GDAL |
 | Struts 2 with Dynamic Method Invocation on | `runtimes/struts-method-prefix.pfc` |
 | Plex Media Server | `apps/plex-timeline-protocol.pfc` |
 | ONLYOFFICE Document Server | `apps/onlyoffice-encrypted-upload.pfc` |
@@ -86,6 +86,7 @@ One product, one endpoint, one bug.
 | [`apps/vite-virtual-modules.pfc`](apps/vite-virtual-modules.pfc) | Network-exposed Vite dev servers: 6 before 6.4.6, 7 before 7.3.8, and affected 8.x branches (see policy). CVE-2026-140097. | GET or HEAD for the two unsafe `/@id/` virtual module IDs. This can stop development pages that import them. | 5173 |
 | [`apps/unrealircd-label.pfc`](apps/unrealircd-label.pfc) | UnrealIRCd 6.0.0–6.2.7 on a plaintext IRC client listener. CVE-2026-114713. In CISA KEV. | IRC commands with a backslash escape in a `label` message tag. Benign escaped labels also stop. | 6667 |
 | [`apps/geoserver-stored-query.pfc`](apps/geoserver-stored-query.pfc) | GeoServer before 2.27.7, 2.28.6, 3.0.2. CVE-2026-129243, CVE-2026-120705, two steps of one chain. Both in CISA KEV. | A `service` parameter or XML attribute holding a slash (`service=x/WFS`); an `ID` parameter holding `<`; XML bodies with a `StoredQuery` element; XML in UTF-16, UCS-4 or EBCDIC; with `strict` set, chunked, compressed and multipart requests as well. | 8080 |
+| [`apps/geoserver-wps-execute.pfc`](apps/geoserver-wps-execute.pfc) | GeoServer through 2.27.6, 2.28.5 and 3.0.1 with WPS and native GDAL. CVE-2026-120706. | WPS Execute by KVP parameter, XML element or path segment, plus XML bodies in a non-ASCII encoding. Legitimate WPS Execute jobs stop working. | 8080 |
 
 ### AI tooling
 
@@ -181,7 +182,7 @@ XML-RPC, WP Rocket beacon reports for page optimizations, Confluence SOAP
 integrations, the guardrail tester in LiteLLM's admin
 UI, document editing through Nextcloud's built-in Collabora, changes to an
 AhsayCBS replication, LocateAndFilter map previews, public DocBuilder use in
-Zimbra, file copies over FTP with mod_copy, the "Test" button on a saved Grafana contact point. `geoserver-stored-query` resets
+Zimbra, file copies over FTP with mod_copy, the "Test" button on a saved Grafana contact point. `geoserver-wps-execute` stops legitimate WPS Execute jobs, including inline GeoTIFF processing. `geoserver-stored-query` resets
 every stored query called by POST with an XML body, and XML bodies in UTF-16. `react2shell` resets chunked uploads
 to its port. `ruby2shell` resets multipart text fields labelled ISO-8859-1,
 which Apache HttpClient sends by default. `log4shell` resets
@@ -227,6 +228,7 @@ The cases come from running the named software or reading its source, as each ro
 | `onlyoffice-encrypted-upload` | The source of ONLYOFFICE server 5.6.3.1 and of its fix: how the marker is compared and where the extension ends. No Document Server was run. |
 | `ahsaycbs-update-receivers` | Nothing but the advisories, which name the path, and Tomcat 9.0 for its spellings. AhsayCBS is commercial and was not run. |
 | `geoserver-stored-query` | The source of GeoServer 2.27.6: how parameter names are matched, where form and multipart fields join the query string, how the service is chosen from what follows the first slash, and which encodings an XML body is read in. No GeoServer was run. |
+| `geoserver-wps-execute` | GeoServer 2.28.5 source (`applicationContext.xml`, `Dispatcher.java`, `ExecuteKvpRequestReader.java`, `ExecuteTest.java`, `GeoTiffPPIO.java`) and the GeoTIFF decoder fix 4cac11f1. A complete fixed GeoServer could not be installed from the reachable package hosts; no GeoServer was run. |
 | `grafana-secrets` | Grafana 13.3.1 itself: which `Cookie` header spellings Go's `Request.Cookie` reads a named cookie from, and which spellings of the receiver test route reach its handler. Percent-encoding anywhere in the route does; `//`, `/./` and a trailing slash do not. |
 | `vite-virtual-modules` | Vite 6.4.5, 7.3.7 and 8.3.6 request and resolver source, plus the escaping fix in e5f23b6; harmless requests to fixed Vite 6.4.6, 7.3.8 and 8.3.7 on localhost, including each ID, encoded bytes, a 300-byte base path and nearby refused paths. Vite 8's Rolldown binary fix and affected releases were not run. |
 | `unrealircd-label` | The IRC tag parser and labeled-response module at the last affected commit 59546a2 and fix 05b5f5f: a forbidden decoded delimiter needs a backslash on the wire. Interpreter cases use benign unknown escapes only. The fixed server was not run: its download host did not resolve here, and this machine has neither a C compiler nor make. |

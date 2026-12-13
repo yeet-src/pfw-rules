@@ -1,0 +1,86 @@
+// @description Resets GeoServer WPS Execute requests, including inline raster jobs.
+// @patches GeoServer <=2.27.6, 2.28.0-2.28.5, 3.0.0-3.0.1
+// @cve CVE-2026-120706
+// @severity high
+// @tags geoserver, wps, ssrf
+// @knob port  The GeoServer HTTP port to guard.
+//
+// Upgrade to GeoServer 2.27.7, 2.28.6 or 3.0.2. The bug needs WPS and the
+// native GDAL extension. WPS GeoTIFF input was passed to format detection,
+// which could open an inline VRT document as GDAL input. The fix constrains
+// that decoder to GeoTIFF. This policy resets the entire WPS Execute operation;
+// it does not inspect raster data or try to distinguish TIFF from VRT.
+//
+//   wps_execute_kvp   A request=Execute parameter in a query or form body,
+//                     in any case and with any letter percent-encoded once;
+//                     also 19 leading whitespace units, so padding
+//                     cannot push Execute out of the reassembly window.
+//   wps_execute_xml   An XML element named Execute, with or without a prefix.
+//   wps_execute_path  A path segment /Execute, including encoded letters.
+//   wps_execute_part  A multipart field named request whose value is Execute.
+//   wps_wide_xml      A body beginning with UTF-16, UCS-4 or EBCDIC marker
+//                     bytes, which the ASCII rules cannot inspect.
+//
+// Checked against GeoServer 2.28.5 source, not a running GeoServer: the WPS
+// service and /wps mapping in wps-core/applicationContext.xml; GET, form,
+// multipart and XML body handling in ows/Dispatcher.java; the Execute KVP
+// reader there; and the before/after GeoTiffPPIO.java at 2.28.5 and fix
+// 4cac11f1. GeoServer's own ExecuteTest.java sends both KVP and XML forms.
+// Dispatcher takes KVP from the servlet's parameter map, then KvpUtils
+// lowercases keys and trims values; it does no second percent decode.
+// It does not read this operation name from a JSON body or an HTTP header.
+// The Dispatcher extends Spring 5.3.39 AbstractController: only GET, HEAD
+// and POST reach it. OPTIONS gets an Allow response; other methods get 405.
+// Maven Central has no gs-wps-core 2.28.6 artifact here, and no full fixed
+// GeoServer was run. No generated requests were sent to a server; no affected
+// build or exploit was run. The policy rests on that source and its cases.
+//
+// Cost: legitimate WPS Execute jobs, including harmless buffers and real
+// inline GeoTIFFs, stop working. Other traffic that quotes request=Execute,
+// an Execute XML element or a /Execute path can also be reset. XML in UTF-16,
+// UCS-4 or EBCDIC for other operations, and binary uploads that start with
+// the same marker bytes, are reset. A multipart field
+// named request followed later on that connection by Execute can be reset,
+// even if the word is in another field or a later request. A request with 19
+// leading whitespace units is reset even if its value is not Execute.
+// GetCapabilities, DescribeProcess, ordinary WMS/WFS calls, the admin UI and
+// REST uploads
+// without those spellings pass the cases.
+// The method marker is remembered for a connection; after one GET, HEAD or
+// POST, a later OPTIONS that names Execute can be reset too.
+//
+// Not covered: HTTP/2, TLS before termination, compressed request bodies,
+// and a chunked body that splits a name across chunk framing. Multipart
+// Content-Disposition names encoded as RFC 2047 words are not decoded here.
+// Form bodies whose declared charset makes ASCII names non-ASCII on the wire
+// (for example UTF-16) are not decoded here.
+// A query value can be normalized by a proxy before GeoServer sees it; place
+// this policy on the same plaintext hop GeoServer receives.
+//
+// Reassembly follows port 8080 only. Changing the port knob alone does not
+// move reassembly; change the number below too for another port.
+nocase;
+reassemble 8080;
+regex method = "(GET|HEAD|POST)[ \t](/|https?://)";
+regex kvp = "[?&\n](r|%[57]2)(e|%[46]5)(q|%[57]1)(u|%[57]5)(e|%[46]5)(s|%[57]3)(t|%[57]4)=([\0- +]|%[01][0-9a-f]|%20)*(e|%[46]5)(x|%[57]8)(e|%[46]5)(c|%[46]3)(u|%[57]5)(t|%[57]4)(e|%[46]5)";
+regex kvp_pad = "[?&\n](r|%[57]2)(e|%[46]5)(q|%[57]1)(u|%[57]5)(e|%[46]5)(s|%[57]3)(t|%[57]4)=([\0- +]|%[01][0-9a-f]|%20){19}";
+regex xml = "(?-i)(<|:)Execute[ \t\r\n/>]";
+regex path = "(/|%2f)(e|%[46]5)(x|%[57]8)(e|%[46]5)(c|%[46]3)(u|%[57]5)(t|%[57]4)(e|%[46]5)([ ?;/]|%3b)";
+regex part_name = "[; \t]name[ \t]*=[ \t]*[\"']?request[\"']?[; \t\r\n]";
+regex part_value = "Execute[ \t\r\n]";
+pattern wide_nul = "\r\n\r\n\0", wide_lt = "\r\n\r\n<\0", wide_le = "\r\n\r\n\xff\xfe", wide_be = "\r\n\r\n\xfe\xff", wide_ebcdic = "\r\n\r\n\x4c\x6f\xa7\x94";
+filter {
+  if (proto != 6) decide pass;
+  if (dport != knob("port") ?? 8080) decide pass;
+  mask m = scan(payload, 4096);
+  if (any(m, method)) flow.r1 = 1;
+  if (flow.r1 != 1) decide pass;
+  if (any(m, kvp)) decide rst("wps_execute_kvp", 0);
+  if (any(m, kvp_pad)) decide rst("wps_execute_kvp", 0);
+  if (any(m, xml)) decide rst("wps_execute_xml", 0);
+  if (any(m, path)) decide rst("wps_execute_path", 0);
+  if (any(m, part_name)) flow.r0 = 1;
+  if (flow.r0 == 1 && any(m, part_value)) decide rst("wps_execute_part", 0);
+  if (m & (wide_nul | wide_lt | wide_le | wide_be | wide_ebcdic)) decide rst("wps_wide_xml", 0);
+  decide pass;
+}
