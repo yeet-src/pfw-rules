@@ -166,14 +166,14 @@ sudo node test/real/nfs.mjs 2049   # Linux, with nfsd exporting an fsid=0 direct
 
 Where there is no Docker, as on the machine an agent writes a policy on,
 `tools/image.mjs` runs the same image without it. `pull` fetches the image's
-layers from its registry and unpacks them; `graft` links what the image has
-and the machine lacks into the machine's own tree, since such a machine may
-not `chroot`, and writes a script that starts the server as the image would.
-It is for a sandbox that is thrown away afterwards, never a machine you keep.
+layers from its registry and unpacks them; `enter` writes a script that
+starts the server as the image would, with the unpacked directory as its `/`.
+It needs no root: a user namespace makes the caller root over those files
+alone, and nothing outside the directory is written.
 
 ```sh
 node tools/image.mjs pull docker.osgeo.org/geoserver:2.28.6.1 /workspace/geoserver
-node tools/image.mjs graft /workspace/geoserver && sh /workspace/geoserver/.start.sh &
+node tools/image.mjs enter /workspace/geoserver && sh /workspace/geoserver/.start.sh &
 ```
 
 A script can also put spellings nobody thought of to its server.
