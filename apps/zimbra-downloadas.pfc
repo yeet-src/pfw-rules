@@ -1,0 +1,59 @@
+// @description Resets Zimbra OnlyOffice document-save requests through DownloadAs.
+// @patches Zimbra Network Edition 10.1.17 to 10.1.21 with OnlyOffice
+// @cve CVE-2026-93643, CVE-2026-93644
+// @severity critical
+// @tags zimbra, onlyoffice, rce
+// @knob port  The plaintext HTTP port to guard.
+//
+// The same DownloadAs route dispatches the save and savefromorigin commands.
+// The save command writes cmd-derived data to storage, while
+// savefromorigin queues a conversion of the source named by cmd.
+// Resetting the route stops both commands through Zimbra's public proxy.
+// It also stops legitimate document saves and exports through DownloadAs.
+// ZCS 10.1.21 changed file ownership, but the handler remains.
+// Upgrade when Zimbra supplies a complete fix for both CVEs.
+//
+// zimbra_downloadas: a connection containing both the case-sensitive
+// /zdocument/ prefix and a /downloadas prefix in any letter case. Each
+// name byte may be literal or percent-encoded once. NGINX 1.26.3 decodes
+// URI escapes once, merges repeated slashes, and resolves dot segments
+// before its location and rewrite rules. The names are remembered apart
+// because a server ID can exceed the reassembly window's 256 retained bytes.
+// The rule deliberately does not parse cmd: the handler reads it from the
+// query string, and body framing or charset does not hide the request path.
+//
+// Checked against zm-nginx-conf's onlyoffice.common template at
+// 1f23e18a (44-57) and dcdfd491 (50-63); zm-onlyoffice server.js
+// (203-05, 220-24, 238-40) and canvasservice.js (338-58, 571-80,
+// 806-17, 1313-14, 1359-67), FileConverter/sources/converter.js
+// (747-75), and postinst.sh at fix 5ee7856a (14-23)
+// at zimbra-10.1.17 and zimbra-10.1.21; Express 4.17.1 application.js
+// (59-77, 136-45); and NGINX 1.26.3 ngx_http_parse.c (1245-1591).
+// A local NGINX 1.26.3 + Express 4.17.1 model of those routes answered
+// 204 for 11 harmless route spellings and 404 for six neighbours.
+// The policy rests on source alone as Zimbra product verification:
+// complete Network Edition with OnlyOffice was not run, so no fixed-release
+// differential fuzz was run. No exploit was fetched or run.
+//
+// Cost: all DownloadAs requests stop, including ordinary saves and exports.
+// A request, Referer, or upload quoting both route pieces can also reset its
+// connection, even if they occur in separate requests on that connection.
+// Other webmail, editor, upload, conversion, and document-result routes pass.
+// Not covered: direct OnlyOffice ingress around Zimbra's proxy, other
+// ingress routes, TLS or HTTP/2 before termination, and a different proxy
+// configuration. Put this on a plaintext hop after TLS termination.
+//
+// Reassembly follows port 80 only. If the knob moves, change this number
+// too or a name split across packets can be missed.
+reassemble 80;
+regex zdocument = "(?-i)(/|%2[fF])(z|%7[aA])(d|%64)(o|%6[fF])(c|%63)(u|%75)(m|%6[dD])(e|%65)(n|%6[eE])(t|%74)(/|%2[fF])";
+regex downloadas = "(?i)(/|%2f)(d|%64|%44)(o|%6f|%4f)(w|%77|%57)(n|%6e|%4e)(l|%6c|%4c)(o|%6f|%4f)(a|%61|%41)(d|%64|%44)(a|%61|%41)(s|%73|%53)";
+filter {
+  if (proto != 6) decide pass;
+  if (dport != knob("port") ?? 80) decide pass;
+  mask m = scan(payload, 4096);
+  if (any(m, zdocument)) flow.r0 = flow.r0 | 1;
+  if (any(m, downloadas)) flow.r0 = flow.r0 | 2;
+  if (flow.r0 == 3) decide rst("zimbra_downloadas", 0);
+  decide pass;
+}
