@@ -7,7 +7,8 @@ name: test
 #   interpreter   test/run.mjs: every policy compiles, has test cases, resets
 #                 what it names and leaves ordinary traffic alone
 #   kernel        test/kernel-ns.sh: each policy loaded into the real XDP
-#                 program and driven over loopback TCP
+#                 program and driven over loopback TCP. In jobs of its own
+#                 (see `kernel` below): it is most of the time a run takes
 #   end to end    test/e2e.mjs: the firewall brought up with `pfw up`, each
 #                 policy enforced with `pfw apply -f`, real requests sent at
 #                 a real server; the ones a policy names must be cut off.
@@ -111,9 +112,6 @@ jobs:
       - name: Interpreter
         run: PFW_CORE="$PWD/pfw/.deps/pfw-core" node test/run.mjs
 
-      - name: Kernel, in a namespace of its own
-        run: PFW_CORE="$PWD/pfw/.deps/pfw-core" sh test/kernel-ns.sh
-
       # On the runner's own loopback, not in a namespace: a namespace has no
       # route out, so nothing inside it can log in, and the runner is thrown
       # away afterwards. The policies' own ports include 80 and 443.
@@ -134,6 +132,92 @@ jobs:
       - name: Log this runner out
         if: always()
         run: yeet logout --delete-host || true
+
+  # The kernel test loads the firewall once for each policy and each setting
+  # of its knobs, some 17 seconds a time, so all of them in a row take 12 to
+  # 20 minutes. test/kernel-plan.mjs says which policies this run needs, and
+  # shares them among up to four runners by how long each takes: a pull
+  # request gets the policies it changes, or all of them when it changes
+  # something they share; a push to master gets them all. No list is kept
+  # here: a new policy with kernel cases is in the plan by being there.
+  kernel-plan:
+    runs-on: ubuntu-latest
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+    steps:
+      # Two commits: a pull request is tested as its merge into the base, so
+      # what it changes is that merge against its first parent.
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+
+      - name: Which policies to load, and on how many runners
+        id: plan
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            git diff --name-only HEAD^1 HEAD | tee /dev/stderr | node test/kernel-plan.mjs --changed > shards.json
+          else
+            node test/kernel-plan.mjs > shards.json
+          fi
+          cat shards.json
+          echo "shards=$(cat shards.json)" >> "$GITHUB_OUTPUT"
+
+  kernel:
+    needs: kernel-plan
+    # Nothing to load: the change is to documents, or to tests that are not this one.
+    if: needs.kernel-plan.outputs.shards != '[]'
+    name: kernel ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    strategy:
+      # One shard's failure says nothing of the policies in another.
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.kernel-plan.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/checkout@v5
+        with:
+          repository: yeet-src/pfw
+          path: pfw
+
+      # As in `policies` above, less what only the end-to-end test needs:
+      # pfw is built for the pfw-core it fetches, and is neither packaged
+      # nor installed.
+      - name: Install yeet
+        run: |
+          set -euo pipefail
+          curl -fsSL https://yeet.cx | sh -s -- --no-phone-home
+          for i in $(seq 1 30); do systemctl is-active --quiet yeetd && break; sleep 1; done
+          systemctl is-active yeetd
+          yeet version
+
+      - name: Build pfw, and the pfw-core it embeds
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3 4; do
+            make -C pfw && break
+            [ "$attempt" -lt 4 ] || exit 1
+            echo "::notice::the pfw build failed (attempt $attempt): trying again in a minute"
+            sleep 60
+          done
+          git -C pfw rev-parse HEAD
+          git -C pfw/.deps/pfw-core rev-parse HEAD
+          test -f pfw/.deps/pfw-core/bin/vm.bpf.o
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+
+      - name: Kernel, in a namespace of its own
+        env:
+          POLICIES: ${{ matrix.policies }}
+        run: PFW_CORE="$PWD/pfw/.deps/pfw-core" sh test/kernel-ns.sh $POLICIES
 
   # runtimes/aspnet-anticsrf.pfc lets through one shape of token and resets
   # every other. Whether that shape is the one the module really writes is a

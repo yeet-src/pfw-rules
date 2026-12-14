@@ -66,6 +66,20 @@ or newer, and a pfw-core with `bin/vm.bpf.o` built.
 `test/kernel.mjs` is the test itself; run it directly only where loopback is
 yours to attach to.
 
+The firewall is loaded once for each policy and each setting of its knobs,
+some 17 seconds a time, so every policy in a row takes 12 to 20 minutes.
+CI does not run them in a row. `test/kernel-plan.mjs` reads what there is
+from `test/kernel.mjs --list` and shares it among up to four runners by how
+long each policy takes. A pull request loads only the policies it changes:
+a policy, or its cases file, selects that policy, and a change to anything
+they share (the test itself, a fixture, the workflow) selects them all, as
+a push to master does. No list is kept, so a new policy needs nothing done.
+
+```sh
+node test/kernel-plan.mjs                                          # every policy, in shards
+git diff --name-only master | node test/kernel-plan.mjs --changed   # what this change needs
+```
+
 A policy's kernel cases are in its own cases file, beside its others:
 `test/cases/dir/name.mjs` exports `kernel`, and is tested on the `port` the
 same file exports. `test/kernel.mjs` names no policy, so a new one adds to
