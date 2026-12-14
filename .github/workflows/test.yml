@@ -19,7 +19,7 @@ name: test
 # A second job asks real .NET Framework, on Windows, what the token that
 # runtimes/aspnet-anticsrf.pfc lets through actually looks like.
 #
-# A third starts the real servers four policies were written against and
+# A third starts the real servers five policies were written against and
 # asks each which spellings of a request it reads (test/real/). Harmless
 # requests only: a method name the action does not have, a protocol the
 # server refuses, a command that wants a login first.
@@ -152,7 +152,7 @@ jobs:
           .\layout.exe
           exit $LASTEXITCODE
 
-  # Four policies match what a server accepts, not what an advisory printed.
+  # Five policies match what a server accepts, not what an advisory printed.
   # What each server accepts is asked of it here, so a release that reads a
   # request differently fails this job instead of going unnoticed.
   real-servers:
@@ -185,6 +185,22 @@ jobs:
 
       - name: Which spellings of the method prefix Struts reads, and 4000 more against the policy
         run: PFW_CORE="$PWD/pfw-core" node test/real/struts.mjs 8080
+
+      - name: Start fixed GeoServer 2.28.6.1 with WPS
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/geoserver-extensions"
+          curl -fL --retry 6 --retry-all-errors --retry-delay 10 \
+            https://downloads.sourceforge.net/project/geoserver/GeoServer/2.28.6/extensions/geoserver-2.28.6-wps-plugin.zip \
+            -o "$RUNNER_TEMP/geoserver-extensions/geoserver-2.28.6-wps-plugin.zip"
+          echo "b0418dbbc847e8f1b02cbddb1d958dbb29e738ec559c9249839843a2e0ac9124  $RUNNER_TEMP/geoserver-extensions/geoserver-2.28.6-wps-plugin.zip" | sha256sum -c -
+          docker run -d --name geoserver -p 127.0.0.1:8180:8080 \
+            -v "$RUNNER_TEMP/geoserver-extensions:/opt/additional_libs:ro" \
+            -e INSTALL_EXTENSIONS=false -e STABLE_EXTENSIONS=wps \
+            docker.osgeo.org/geoserver@sha256:2b2f4b0c8d3ac21d041e95c23a444442e854a1013450cac087a6e4cf61b80faf
+
+      - name: Which WPS Execute spellings fixed GeoServer reads, and 6000 more
+        run: PFW_CORE="$PWD/pfw-core" node test/real/geoserver.mjs 8180
 
       - name: Which spellings of SITE CPFR ProFTPD takes
         run: |

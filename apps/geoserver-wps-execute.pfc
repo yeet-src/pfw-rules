@@ -1,0 +1,74 @@
+// @description Resets GeoServer WPS Execute requests; passes other operations.
+// @patches GeoServer <=2.27.6, 2.28.0-2.28.5, 3.0.0-3.0.1
+// @cve CVE-2026-120706
+// @severity high
+// @tags geoserver, wps, ssrf
+// @knob port  The GeoServer HTTP port to guard.
+
+// GeoTiffPPIO.java at 2.28.5 used GridFormatFinder on inline image/tiff;
+// fix 4cac11f1 uses GeoTiffFormat. Use the fixed release instead of this
+// virtual patch where possible.
+//
+// wps_execute_kvp resets a request=Execute query or form parameter. The
+// fixed server folds case, percent-decodes once and trims leading ASCII
+// controls and spaces. A second regex catches long whitespace followed by
+// Execute when the parameter name has left the 256-byte retained window.
+// wps_execute_xml resets an XML Execute element, including UTF-16, UCS-4
+// and CP037 encodings read by the fixed server.
+// wps_execute_path resets the /wps/Execute operation path.
+//
+// Checked against 2.28.5 and fix 4cac11f1: wps-core/applicationContext.xml,
+// ows/Dispatcher.java, KvpUtils.java, XmlCharsetDetector.java and
+// wps-core/GeoTiffPPIO.java. Also asked fixed image GeoServer 2.28.6.1
+// (sha256:2b2f4b0c8d3ac21d041e95c23a444442e854a1013450cac087a6e4cf61b80faf)
+// with a 2.28.6 WPS extension ZIP supplied for this run. Probes used
+// harmless incomplete requests.
+// The native GDAL extension was not installed; request routing and
+// normalization were tested live.
+// See test/real/geoserver.mjs for the generated request count and seed.
+// No affected version or exploit was run.
+//
+// Cost: every legitimate WPS Execute job, including safe processing of
+// GeoTIFFs, is reset. An unrelated XML upload containing an Execute element
+// or an unrelated request containing request=Execute or /wps/Execute may
+// also be reset. A longer value beginning Execute is reset too: an exact
+// end-of-form-body boundary is unavailable to these byte rules. After a
+// request field, a later field with 50 leading spaces and Execute can reset.
+// WPS capabilities and descriptions, WMS/WFS, REST API and uploads without
+// those names pass the cases.
+//
+// Not covered: TLS before termination, HTTP/2, compressed bodies, and
+// chunked framing that splits a name. A name and its value separated by
+// over 256 bytes of non-whitespace syntax may outrun the retained window.
+// A proxy that changes path or parameter encoding before GeoServer sees
+// it needs this policy at the GeoServer-facing plaintext hop.
+//
+// Reassembly follows port 8080; changing the knob also requires changing it.
+nocase;
+reassemble 8080;
+regex method = "(GET|POST)[ \t](/|https?://)";
+regex kvp = "[?&\n](r|%[57]2)(e|%[46]5)(q|%[57]1)(u|%[57]5)(e|%[46]5)(s|%[57]3)(t|%[57]4)=([\0- +]|%[01][0-9a-f]|%20)*(e|%[46]5)(x|%[57]8)(e|%[46]5)(c|%[46]3)(u|%[57]5)(t|%[57]4)(e|%[46]5)";
+regex kvp_name = "[?&\n](r|%[57]2)(e|%[46]5)(q|%[57]1)(u|%[57]5)(e|%[46]5)(s|%[57]3)(t|%[57]4)=";
+regex kvp_tail = "([\0- +]|%[01][0-9a-f]|%20){50}(e|%[46]5)(x|%[57]8)(e|%[46]5)(c|%[46]3)(u|%[57]5)(t|%[57]4)(e|%[46]5)";
+regex xml = "(?-i)(<|:)Execute[ \t\r\n/>]";
+regex path = "/wps/Execute([ ?/]|$)";
+regex xml16le = "(?-i)(<\0|:\0)E\0x\0e\0c\0u\0t\0e\0";
+regex xml16be = "(?-i)(\0<|\0:)\0E\0x\0e\0c\0u\0t\0e";
+regex xml32le = "(?-i)(<\0\0\0|:\0\0\0)E\0\0\0x\0\0\0e\0\0\0c\0\0\0u\0\0\0t\0\0\0e\0\0\0";
+regex xml32be = "(?-i)(\0\0\0<|\0\0\0:)\0\0\0E\0\0\0x\0\0\0e\0\0\0c\0\0\0u\0\0\0t\0\0\0e";
+pattern xml037 = "\x4c\xc5\xa7\x85\x83\xa4\xa3\x85", xml037prefix = "\x7a\xc5\xa7\x85\x83\xa4\xa3\x85";
+filter {
+  if (proto != 6) decide pass;
+  if (dport != knob("port") ?? 8080) decide pass;
+  mask m = scan(payload, 4096);
+  if (any(m, method)) { flow.r1 = 1; flow.r0 = 0; }
+  if (flow.r1 != 1) decide pass;
+  if (any(m, kvp_name)) flow.r0 = 1;
+  if (any(m, kvp) || (flow.r0 == 1 && any(m, kvp_tail)))
+    decide rst("wps_execute_kvp", 0);
+  if (any(m, path)) decide rst("wps_execute_path", 0);
+  if (any(m, xml) || any(m, xml16le) || any(m, xml16be) ||
+      any(m, xml32le) || any(m, xml32be) || (m & (xml037 | xml037prefix)))
+    decide rst("wps_execute_xml", 0);
+  decide pass;
+}
