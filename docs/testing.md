@@ -138,6 +138,7 @@ case is named below. Those answers and source checks are the cases:
 | PHP 8.3 under Apache 2.4 | which multipart spellings are parsed, and how deep names nest |
 | Log4j 2.14.1 | which strings make the logger open a connection (`test/fixtures/log4j-2.14.1-lookups.json`) |
 | FastAPI on uvicorn | how paths are routed, queries decoded and header lines parsed |
+| CircleCI MCP Server 0.19.2 from npm, and 0.19.1/fix source | which harmless `/mcp` route spellings the fixed server accepts; 4000 generated requests checked against `ai/circleci-mcp-remote.pfc`, seed 20261214 (`test/real/circleci.mjs`). |
 | Apache 2.4 with mod_php | which path spellings execute a PHP file |
 | nginx 1.27, httpd 2.4.71 | how cleartext HTTP/2 is started |
 | `unserialize()` in PHP 8.3 | which strings become an object, and through which transports |
@@ -149,13 +150,12 @@ case is named below. Those answers and source checks are the cases:
 | Linux's NFS client and nfsd | what a mount's CREATE_SESSION asks for, and how nfsd frames a call: fragments, the tag's limit, long credentials |
 | openssl 3.6, curl, python, node | the ClientHellos they send (`test/fixtures/clienthello-*.bin`) |
 
-Five of these are asked again on every push, by the scripts in `test/real/`.
-In the `real-servers` job Struts 2.3.28, ProFTPD and Plex Media Server are
-started in containers, alongside fixed GeoServer 2.28.6.1 with WPS, and
-each is asked which spellings it reads, with
-requests that do no harm (a method the action does not have, an incomplete
-WPS operation, a protocol the server refuses, a command that wants a login
-first). In the same job the
+Six of these are asked again on every push, by the scripts in `test/real/`.
+The `real-servers` job starts Struts 2.3.28, ProFTPD, Plex Media Server and
+fixed GeoServer 2.28.6.1 in containers, and CircleCI MCP Server 0.19.2 from
+npm. Harmless requests ask which spellings each reads: an unknown method, an
+incomplete WPS operation, a refused protocol, a command requiring login, or
+a DELETE naming an MCP route. In the same job the
 runner's own kernel serves an export and mounts it, as NFSv4.1 and as 4.2,
 through a relay that keeps what the client sent: the session it asks for has
 to stay above the floor `apps/nfsd-session-cache.pfc` sets, or the policy

@@ -1,0 +1,67 @@
+// @description Resets POSTs to CircleCI MCP's remote /mcp route.
+// @patches CircleCI MCP Server 0.16.1 to 0.19.1
+// @cve CVE-2026-95858
+// @severity critical
+// @tags circleci, mcp, rce
+// @knob port  The plaintext remote transport port to guard.
+// @knob trust_loopback  Let loopback clients POST when set to 1; default 0.
+//
+// Use this only for the remote HTTP transport with REQUIRE_REQUEST_TOKEN=false.
+// Upgrade to 0.19.2 or enable per-request tokens instead. The vulnerable
+// shared-token mode lets every peer that reaches the port invoke tools with
+// the server's CircleCI token. The Host and Origin headers do not authenticate
+// a direct client. The fixed release refuses an unauthenticated non-loopback
+// listener unless the operator explicitly acknowledges the exposure.
+//
+// circleci_remote_post resets when a connection carries an uppercase `POST ` token
+// and an /mcp path token (including case, trailing slash, query or fragment).
+// The tokens are remembered separately, so an absolute-form target with a
+// long authority cannot push the path out of the reassembly window. The rule
+// also covers chunked or compressed bodies: neither hides the request target.
+// A POST to another route passes unless the same connection later carries
+// /mcp, including in a body or a later GET. That is a false positive cost of
+// remembering the method across a connection. GET /ping and GET/DELETE /mcp
+// on connections without a POST pass. MCP clients cannot call tools by default,
+// including local clients; trust_loopback=1 permits IPv4 loopback clients.
+//
+// Setting trust_loopback=1 passes all IPv4 loopback traffic, including MCP
+// tool calls. Use that only when every local proxy authenticates clients;
+// a proxy forwarding untrusted callers over loopback otherwise bypasses the
+// rule. IPv6 loopback is not trusted by this knob.
+//
+// Checked route registration in src/transports/unified.ts at 8bd95c8
+// (0.16.1), d984834 (0.16.2), e10e4a8 (0.17.0), 78687eb (0.18.0),
+// 5c45230 (0.19.0), and the full handler at 43aa4cd (0.19.1). Checked
+// the fix at 8353082 and ran npm 0.19.2 on localhost.
+// The fixed server returned 204 for DELETE /mcp, including case, trailing
+// slash and absolute-form variants, and 404 for encoded path letters;
+// POST /mcp reached its handler. Differential fuzz sent 4000 harmless route
+// spellings with seed 20261214: the server read 25, and the policy reset all
+// 25. No affected release or exploit was run.
+//
+// Plaintext HTTP/1 only, after TLS termination. HTTP/2 and encrypted traffic
+// cannot be inspected. This does not authenticate a proxy on the same host.
+// Reassembly follows port 8000 only: moving the port knob alone makes a
+// method split across segments invisible. Change this number as well.
+reassemble 8000;
+nocase;
+regex post_method = "(?-i)POST ";
+pattern mcp_space = "/mcp ";
+pattern mcp_query = "/mcp?";
+pattern mcp_fragment = "/mcp#";
+pattern mcp_slash_space = "/mcp/ ";
+pattern mcp_slash_query = "/mcp/?";
+pattern mcp_slash_fragment = "/mcp/#";
+filter {
+  if (proto != 6) decide pass;
+  if (dport != knob("port") ?? 8000) decide pass;
+  if (knob("trust_loopback") ?? 0 == 1) {
+    if (src in "127.0.0.0/8") decide pass;
+  }
+  mask m = scan(payload, 4096);
+  if (m & post_method) flow.r0 = 1;
+  if (flow.r0 == 1) {
+    if (any(m, mcp_space, mcp_query, mcp_fragment, mcp_slash_space, mcp_slash_query, mcp_slash_fragment)) decide rst("circleci_remote_post", 0);
+  }
+  decide pass;
+}
