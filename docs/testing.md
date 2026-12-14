@@ -132,6 +132,7 @@ case is named below. Those answers and source checks are the cases:
 | asked | what it showed |
 |---|---|
 | Tomcat 9.0 | which path spellings reach the same servlet |
+| GeoServer 2.28.5 and fix 4cac11f1 source; fixed GeoServer 2.28.6.1 with the WPS extension | WPS Execute query, form, XML and path spellings; charset and case normalization; refused neighbours. `test/real/geoserver.mjs` asks the fixed server and checks 6000 generated spellings against `apps/geoserver-wps-execute.pfc` on every push. |
 | Zimbra proxy template before and at dcdfd49171fd; Debian NGINX 1.26.3; OnlyOffice `server.js` at zimbra-10.1.17 and zimbra-10.1.21; Express 4.21.2 | which `/zdocument/<server-id>/docbuilder` spellings the fixed proxy blocks, and which methods the DocService route registers (`test/fixtures/zimbra-*-answers.json`). Complete Zimbra Network Edition was not run; the source and harmless proxy/route requests support `apps/zimbra-docbuilder.pfc`. |
 | WP Rocket v3.24.1/v3.24.2 source, WordPress 6.9, Debian PHP 8.4.28 | The beacon action registration, WordPress dispatch, and query/form/multipart parsing for `cms/wp-rocket-beacon.pfc` (`test/fixtures/wp-rocket-php-8.4.28-answers.json`); no packaged fixed WP Rocket release was run, so no differential fuzz script or saved server answers exist |
 | PHP 8.3 under Apache 2.4 | which multipart spellings are parsed, and how deep names nest |
@@ -148,11 +149,13 @@ case is named below. Those answers and source checks are the cases:
 | Linux's NFS client and nfsd | what a mount's CREATE_SESSION asks for, and how nfsd frames a call: fragments, the tag's limit, long credentials |
 | openssl 3.6, curl, python, node | the ClientHellos they send (`test/fixtures/clienthello-*.bin`) |
 
-Four of these are asked again on every push, by the scripts in `test/real/`.
+Five of these are asked again on every push, by the scripts in `test/real/`.
 In the `real-servers` job Struts 2.3.28, ProFTPD and Plex Media Server are
-started in containers and each is asked which spellings it reads, with
-requests that do no harm (a method the action does not have, a protocol the
-server refuses, a command that wants a login first). In the same job the
+started in containers, alongside fixed GeoServer 2.28.6.1 with WPS, and
+each is asked which spellings it reads, with
+requests that do no harm (a method the action does not have, an incomplete
+WPS operation, a protocol the server refuses, a command that wants a login
+first). In the same job the
 runner's own kernel serves an export and mounts it, as NFSv4.1 and as 4.2,
 through a relay that keeps what the client sent: the session it asks for has
 to stay above the floor `apps/nfsd-session-cache.pfc` sets, or the policy
