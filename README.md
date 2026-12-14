@@ -48,6 +48,7 @@ pick the one for the thing you cannot upgrade yet.
 | a legacy ASP.NET site using Idunno.AntiCsrf | `runtimes/aspnet-anticsrf.pfc` |
 | nginx or Apache httpd with HTTP/2 or HTTP/3 on | `http/h2c.pfc`, `http/quic.pfc` |
 | LiteLLM, GPUStack or MONAI Label | the policy of that name under `ai/` |
+| CircleCI MCP Server in shared-token remote mode | `ai/circleci-mcp-remote.pfc` |
 | any TLS listener | `tls/legacy-clients.pfc` |
 | none of these, or not sure yet | `baseline/pass.pfc`: attached and counting, blocking nothing |
 
@@ -96,6 +97,7 @@ One product, one endpoint, one bug.
 | [`ai/monai-label.pfc`](ai/monai-label.pfc) | MONAI Label 0.8.5 and earlier. CVE-2026-133968. In CISA KEV. | `/datastore/` requests whose query holds `..`, a slash, a backslash or an encoded dot. | 8000 |
 | [`ai/litellm-guardrails.pfc`](ai/litellm-guardrails.pfc) | LiteLLM 1.81.8 up to 1.83.10. CVE-2026-40217. In CISA KEV. | `POST /guardrails/test_custom_code`. | 4000 |
 | [`ai/gpustack-real-ip.pfc`](ai/gpustack-real-ip.pfc) | GPUStack before 2.2.0. CVE-2026-102895. In CISA KEV. | Requests that bring their own `X-GPUStack-Real-IP` header, which GPUStack trusts to mean "from localhost". | 80 |
+| [`ai/circleci-mcp-remote.pfc`](ai/circleci-mcp-remote.pfc) | CircleCI MCP Server 0.16.1–0.19.1 in unauthenticated shared-token remote mode. CVE-2026-95858. | POSTs carrying an `/mcp` path token; with `trust_loopback=1`, IPv4 loopback is allowed. | 8000 |
 
 ### Content management
 
@@ -223,6 +225,7 @@ The cases come from running the named software or reading its source, as each ro
 | `aspnet-anticsrf` | Mandiant's description of how the module writes its token, and real .NET Framework on a Windows runner in CI (`test/dotnet/TokenLayout.cs`): what that token looks like, that no other type looks like it, and that what follows a string is not read. The module itself was not run. |
 | `spiral-session` | Spiral 3.17.0 and 3.17.1 source for the `sid` cookie, validator and file handler; PHP 8.4.28's cookie parser on localhost for harmless spellings; RoadRunner's cookie mapping source. A complete Spiral server was not run because Packagist was unreachable. |
 | `monai-label`, `litellm-guardrails` | FastAPI on uvicorn, the stack both run on: how paths are routed and queries decoded. Neither product was run. |
+| `circleci-mcp-remote` | The 0.19.1 request handler and 0.19.2 fix source, and the fixed 0.19.2 npm package on localhost: which `/mcp` spellings reach its route. Differential fuzz: 4000 harmless requests, seed 20261214, 25 routed and all 25 reset. No affected build was run. |
 | `struts-method-prefix` | Struts 2.3.28 on Jetty, an affected build with Dynamic Method Invocation on: which spellings of the `method:` prefix it reads, from a query, a form body and a multipart field. Asked with ordinary method names; no exploit was sent. |
 | `plex-timeline-protocol` | Plex Media Server 1.43.5, the fixed build, with a player registered: which spellings of the `protocol` parameter it reads, by the refusals in its log. No recorded session of a real Plex client was replayed. |
 | `proftpd-mod-copy` | ProFTPD 1.3.8 with mod_copy: which spellings of the two commands it recognises, the Telnet control bytes it strips out of a command among them. 1.3.5 was not run. |

@@ -19,7 +19,7 @@ name: test
 # A second job asks real .NET Framework, on Windows, what the token that
 # runtimes/aspnet-anticsrf.pfc lets through actually looks like.
 #
-# A third starts the real servers five policies were written against and
+# A third starts the real servers six policies were written against and
 # asks each which spellings of a request it reads (test/real/). Harmless
 # requests only: a method name the action does not have, a protocol the
 # server refuses, a command that wants a login first.
@@ -152,7 +152,7 @@ jobs:
           .\layout.exe
           exit $LASTEXITCODE
 
-  # Five policies match what a server accepts, not what an advisory printed.
+  # Six policies match what a server accepts, not what an advisory printed.
   # What each server accepts is asked of it here, so a release that reads a
   # request differently fails this job instead of going unnoticed.
   real-servers:
@@ -212,7 +212,16 @@ jobs:
           node test/real/plex.mjs 32400 plex
           curl -s http://127.0.0.1:32400/identity | grep -o 'version="[^"]*"' || true
 
-      # The fourth is not a container: apps/nfsd-session-cache.pfc is about
+      - name: Which spellings of /mcp CircleCI MCP Server reads
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/circleci" --ignore-scripts --no-audit --no-fund @circleci/mcp-server-circleci@0.19.2
+          env start=remote REQUIRE_REQUEST_TOKEN=false MCP_BIND_HOST=127.0.0.1 port=18000 node "$RUNNER_TEMP/circleci/node_modules/@circleci/mcp-server-circleci/dist/index.js" >"$RUNNER_TEMP/circleci.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          PFW_CORE="$PWD/pfw-core" node test/real/circleci.mjs 18000
+
+      # The sixth is not a container: apps/nfsd-session-cache.pfc is about
       # the kernel's NFS server and what the kernel's client asks of it, so
       # the runner's own kernel serves an export and mounts it, with vers=4.1
       # and vers=4.2, through a relay that keeps what the client sent.
