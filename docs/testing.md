@@ -159,17 +159,19 @@ case is named below. Those answers and source checks are the cases:
 | `unserialize()` in PHP 8.3 | which strings become an object, and through which transports |
 | Struts 2.3.28 on Jetty | which spellings of the `method:` prefix are read, and from where |
 | Plex Media Server 1.43.5 | which spellings of the `protocol` parameter a timeline subscription reads |
+| Oracle AI Database 26ai Free 23.26.4.0.0, Docker Hub `gvenzl/oracle-free:23.26.4-slim-faststart` at digest `sha256:68da94daa0243ff60bb8d595f3152bf8c8c228a95579680196f55c6482137e65` | A harmless TNS CONNECT followed by GET / returns HTTP 401 from XML DB for accepted `PRESENTATION=HTTP` descriptor spellings. `test/real/oracle.mjs` asks the fixed listener again in CI and compares generated spellings to `apps/oracle-xdb-listener.pfc`. Oracle's listener source was unavailable, and no affected version or exploit was run. |
 | ProFTPD 1.3.8 with mod_copy | which spellings of `SITE CPFR` it recognises, and the Telnet bytes it strips |
 | OpenJDK 17's Base64 decoders | that the Java4Shell shape is never valid Base64 |
 | Spiral 3.17.0/3.17.1 source, PHP 8.4.28's cookie parser and RoadRunner's handler source | the default `sid` name, fixed validator's alphabet, percent-decode behavior, PHP duplicate cookie order and name case; a complete Spiral server was not run because Packagist was unreachable |
 | Linux's NFS client and nfsd | what a mount's CREATE_SESSION asks for, and how nfsd frames a call: fragments, the tag's limit, long credentials |
 | openssl 3.6, curl, python, node | the ClientHellos they send (`test/fixtures/clienthello-*.bin`) |
 
-Six of these are asked again on every push, by the scripts in `test/real/`.
+Seven of these are asked again on every push, by the scripts in `test/real/`.
 The `real-servers` job starts Struts 2.3.28, ProFTPD, Plex Media Server and
-fixed GeoServer 2.28.6.1 in containers, and CircleCI MCP Server 0.19.2 from
-npm. Harmless requests ask which spellings each reads: an unknown method, an
-incomplete WPS operation, a refused protocol, a command requiring login, or
+fixed GeoServer 2.28.6.1 and fixed Oracle 23.26.4 in containers, and CircleCI
+MCP Server 0.19.2 from npm. Harmless requests ask which spellings each reads: an unknown method, an
+incomplete WPS operation, a refused protocol, a command requiring login, an
+XML DB GET without Authorization through Oracle Net, or
 a DELETE naming an MCP route. In the same job the
 runner's own kernel serves an export and mounts it, as NFSv4.1 and as 4.2,
 through a relay that keeps what the client sent: the session it asks for has

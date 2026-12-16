@@ -1,0 +1,48 @@
+// @description Resets Oracle Net connections that select XML DB's HTTP presentation.
+// @patches Oracle Database 19.3-19.32, 21.3-21.24, 23.4.0-23.26.3
+// @cve CVE-2026-127507
+// @severity critical
+// @tags oracle, xdb, rce
+// @knob port  The Oracle Net listener port to guard.
+//
+// A client can select XML DB's HTTP presentation through an Oracle Net
+// CONNECT descriptor. Oracle's December 2026 advisory names an unauthenticated
+// XML DB vulnerability. This policy closes that HTTP presentation on the
+// listener, before an HTTP request reaches XML DB. It does not recognise an
+// exploit string.
+//
+//   oracle_xdb_http  a parenthesised PRESENTATION=HTTP descriptor field,
+//                    ignoring ASCII case and the spaces Oracle accepts around
+//                    the key, equals sign and value. Double-quoted keys and
+//                    values, with whitespace inside the quotes, are accepted.
+//
+// Checked against Oracle AI Database 26ai Free 23.26.4.0.0 from
+// gvenzl/oracle-free:23.26.4-slim-faststart at digest
+// sha256:68da94daa0243ff60bb8d595f3152bf8c8c228a95579680196f55c6482137e65.
+// With XML DB HTTP and shared servers enabled, a harmless TNS CONNECT followed
+// by GET / reached XML DB and received HTTP 401. The same check found the case,
+// whitespace and quoted-key/value forms this rule matches, and refused the
+// percent-encoded, embedded-whitespace and single-quoted neighbours. The
+// differential run sent 4000 generated descriptors with seed 20261216. Oracle
+// selected XML DB HTTP for 153; the policy reset all 153 and missed none.
+// Oracle's parser source and fix are not public. No affected release or exploit
+// was run.
+//
+// The cost: XML DB HTTP and WebDAV clients using Oracle Net on this port stop.
+// A SQL client whose query bytes include this exact descriptor field also
+// stops, since this rule searches the stream for that field. A descriptor
+// whose first PRESENTATION is SQL and a later one is HTTP is refused by this
+// listener but is reset here too. Ordinary SQL connections and queries without
+// it pass. Direct XML DB HTTP or HTTPS ports,
+// and TLS-protected Oracle Net are not covered. Set the port knob only for a
+// listener whose traffic is plaintext; it does not move reassembly to another
+// port.
+nocase;
+reassemble 1521;
+regex xdb_http = "[(][ \t\r\n]*(\"[ \t\r\n]*PRESENTATION[ \t\r\n]*\"|PRESENTATION)[ \t\r\n]*=[ \t\r\n]*(\"[ \t\r\n]*HTTP[ \t\r\n]*\"|HTTP)[ \t\r\n]*[)]";
+filter {
+  if (proto != 6) decide pass;
+  if (dport != knob("port") ?? 1521) decide pass;
+  if (scan(payload, 4096) & xdb_http) decide rst("oracle_xdb_http", 0);
+  decide pass;
+}
