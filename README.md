@@ -34,6 +34,7 @@ pick the one for the thing you cannot upgrade yet.
 | a network-exposed Vite 6, 7 or 8 dev server | `apps/vite-virtual-modules.pfc` |
 | UnrealIRCd 6 on a plaintext IRC client port | `apps/unrealircd-label.pfc` |
 | Apache Roller | `apps/roller-xmlrpc.pfc` |
+| Liferay Portal or DXP with Marketplace App Manager or blogs | `apps/liferay-direct-jsp-xss.pfc` |
 | Zimbra Network Edition with OnlyOffice Document Editing | `apps/zimbra-docbuilder.pfc`, `apps/zimbra-downloadas.pfc` |
 | GeoServer before 2.27.7, 2.28.6 or 3.0.2 | `apps/geoserver-stored-query.pfc` |
 | GeoServer with WPS and native GDAL before 2.27.7, 2.28.6 or 3.0.2 | `apps/geoserver-wps-execute.pfc` |
@@ -78,6 +79,7 @@ One product, one endpoint, one bug.
 |---|---|---|---|
 | [`apps/confluence-remote-api.pfc`](apps/confluence-remote-api.pfc) | Confluence Data Center 1.x–9.x with the Remote API on. CVE-2026-90436, Apache Axis 1.x. In CISA KEV. | Requests for the SOAP API (`soap-axis1`) and the XML-RPC API (`/rpc/xmlrpc`). | 8090 |
 | [`apps/roller-xmlrpc.pfc`](apps/roller-xmlrpc.pfc) | Apache Roller 4.0.0–6.1.4. CVE-2026-129448. In CISA KEV. | Requests for `/roller-services/xmlrpc`. | 8080 |
+| [`apps/liferay-direct-jsp-xss.pfc`](apps/liferay-direct-jsp-xss.pfc) | Liferay Portal and DXP with the affected Marketplace App Manager or blogs modules. CVE-2025-4388, CVE-2025-4576. Both in CISA KEV. | Direct requests for Marketplace App Manager's `icon.jsp` or blogs' `entry_cover_image_caption.jsp`, including harmless ones. | 8080 |
 | [`apps/zimbra-docbuilder.pfc`](apps/zimbra-docbuilder.pfc) | Zimbra Network Edition 10.1.16–10.1.20 with OnlyOffice Document Editing. CVE-2026-93646. | Connections carrying `/zdocument/` and `/docbuilder`, including encoded path letters. | 80 |
 | [`apps/zimbra-downloadas.pfc`](apps/zimbra-downloadas.pfc) | Zimbra Network Edition with OnlyOffice Document Editing. CVE-2026-93643 and CVE-2026-93644; source verified at 10.1.17 and 10.1.21. | Connections carrying `/zdocument/` and `/downloadas`, including encoded path letters. Legitimate document saves and exports stop. | 80 |
 | [`apps/nextcloud-builtin-code.pfc`](apps/nextcloud-builtin-code.pfc) | Nextcloud's built-in Collabora server (richdocumentscode) before 26.4.303. CVE-2026-110447. In CISA KEV. | Requests for the app's `proxy.php`. | 80 |
@@ -220,6 +222,7 @@ The cases come from running the named software or reading its source, as each ro
 | `zimbra-downloadas` | Source only for the product: Zimbra's proxy template before and at dcdfd49171fd, OnlyOffice's route and command handler at zimbra-10.1.17 and zimbra-10.1.21, Express 4.17.1's route defaults, and NGINX 1.26.3 URI parsing. A local NGINX + Express route model answered 11 accepted and six refused harmless spellings. Complete Zimbra Network Edition was not run, so no server differential fuzz was possible. |
 | `installers`, `nextcloud-builtin-code` | Apache 2.4 with mod_php, which the official Drupal, WordPress and Nextcloud images run: which path spellings execute a PHP file. None of the three products was run, and nginx with PHP-FPM was not checked. For CVE-2026-136716, compared Drupal 11.4.13 and 11.4.14 installer source. The WordPress half follows CISA's and Wordfence's description; the vendor names no path. |
 | `locateandfilter-preview` | Wordfence's CVE record and the LocateAndFilter 1.7.1 source: the direct preview script accepts submitted data. The plugin and its server were not run. |
+| `liferay-direct-jsp-xss` | Source only: Portal 7.4.3.129-ga129 Marketplace `icon.jsp`, Portal 7.4.3.132-ga132 blogs caption JSP, their web contexts and JSP servlet registration; fixes 0c3ab89 and afd9e77; Tomcat 9.0.111 URL normalization. Fixed Portal 7.4.3.132 and DXP 2025.Q1.5 images could not run because this machine lacks `chroot`; no fixed-release differential fuzz was done. |
 | `gpustack-real-ip` | uvicorn, the server GPUStack runs on: which spellings of a header line reach the application. GPUStack was not run. |
 | `wp-rocket-beacon` | WP Rocket v3.24.1 and v3.24.2 source, WordPress 6.9 admin-ajax.php, Debian PHP 8.4.28 request parsing (`test/fixtures/wp-rocket-php-8.4.28-answers.json`), and the repository’s Apache 2.4/mod_php path cases. WP Rocket itself was not run; no fixed-release differential fuzz was possible. |
 | `php2shell`, `php-object-injection` | PHP 8.3 under Apache 2.4: which multipart spellings its parser accepts, and which strings `unserialize()` builds an object from, by which transport. |

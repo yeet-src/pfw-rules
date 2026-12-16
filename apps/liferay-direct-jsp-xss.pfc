@@ -1,0 +1,70 @@
+// @description Resets requests for two unsafe Liferay JSPs.
+// @patches Liferay Portal 7.4; affected DXP 7.4, 2024 and 2025 lines
+// @cve CVE-2025-4388, CVE-2025-4576
+// @severity medium
+// @tags liferay, xss
+// @knob port  The plaintext Liferay HTTP port to guard.
+//
+// For CVE-2025-4388, Portal 7.4.0-7.4.3.131 and DXP 7.4 and affected
+// 2024 lines need Portal 7.4.3.132, DXP 2024.Q1.13 or 2024.Q4.6.
+// For CVE-2025-4576, Portal 7.4.0-7.4.3.132 and DXP 7.4, 2024 and
+// 2025.Q1.0-Q1.4 need DXP 2024.Q1.16, 2025.Q1.5 or 2025.Q2.0, or the
+// Portal fix on master. Check the vendor's advisory for each DXP line.
+// The Marketplace App Manager's icon.jsp writes the request's iconURL into
+// SVG or image markup without escaping. The blogs entry_cover_image_caption
+// JSP writes coverImageURL into inline style without escaping. An attacker
+// can make a victim open a URL whose response runs script in the portal's
+// origin.
+//
+// The two rules reset a connection once it has carried both the relevant
+// module context name and JSP name, however far apart in a path. They block
+// direct requests to either JSP with any method, query or body. Harmless
+// direct requests for those JSPs stop too. An upload or a later request on
+// the same connection that names both strings in either pair may be reset;
+// these rules are deliberately broader than the two URIs.
+//
+// Source-only check: at Portal 7.4.3.129-ga129, the Marketplace module's
+// bnd.bnd lines 1-4 gives its context; icon.jsp lines 10-26 reads and emits
+// iconURL. Fix 0c3ab8936429a1bc48d915fdd801580de592fd9e escapes it at
+// line 11. At Portal 7.4.3.132-ga132, blogs-web/bnd.bnd lines 1-4 gives
+// its context; entry_cover_image_caption.jsp lines 10-22 reads and emits
+// coverImageURL. Fix afd9e7751fff6f573699ef1169da279957f72428 escapes
+// it at line 22. portal-web/docroot/WEB-INF/web.xml lines 20-23 maps /o/;
+// ServletContextHelperRegistrationImpl.java lines 343-371 registers *.jsp.
+// view_module.jsp lines 85-92 and blogs' view_entry_content.jsp lines
+// 123-127 supply fixed values for internal includes. DynamicServletRequest
+// lines 185-197 makes those values override a request parameter.
+// Tomcat 9.0.111 CoyoteAdapter.java lines 621-649, 890-941 and 1112-1204
+// strips path parameters, decodes percent escapes once and normalizes //
+// and dot segments before routing.
+//
+// The fixed-for-4388 liferay/portal:7.4.3.132-ga132 image was unpacked (digest
+// sha256:f122cdc50c1d65ef22f1d60688fc357858693464081662f26b66bbbc187ea8b8)
+// and fixed-for-both liferay/dxp:2025.q1.5-lts was unpacked (digest
+// sha256:bd5c2d17cef31cb5d15b498eb4a0bc193f319c75169ba25ed498ac43636bfe4a),
+// but neither was run: this machine lacks chroot. No exploit or affected release was
+// run. The rules do not cover TLS, HTTP/2, a proxy that hides these context
+// paths before the filter, or other routes that render attacker-supplied
+// values. Upgrade to fix those paths too.
+//
+// Reassembly follows port 8080. Changing the port knob alone does not move
+// reassembly; change this number too when guarding another port.
+nocase;
+reassemble 8080;
+regex market_context = "(m|%6d)(a|%61)(r|%72)(k|%6b)(e|%65)(t|%74)(p|%70)(l|%6c)(a|%61)(c|%63)(e|%65)(-|%2d)(a|%61)(p|%70)(p|%70)(-|%2d)(m|%6d)(a|%61)(n|%6e)(a|%61)(g|%67)(e|%65)(r|%72)(-|%2d)(w|%77)(e|%65)(b|%62)";
+regex market_page = "(i|%69)(c|%63)(o|%6f)(n|%6e)([.]|%2e)(j|%6a)(s|%73)(p|%70)";
+regex blogs_context = "(b|%62)(l|%6c)(o|%6f)(g|%67)(s|%73)(-|%2d)(w|%77)(e|%65)(b|%62)";
+regex blogs_page = "(e|%65)(n|%6e)(t|%74)(r|%72)(y|%79)(_|%5f)(c|%63)(o|%6f)(v|%76)(e|%65)(r|%72)(_|%5f)(i|%69)(m|%6d)(a|%61)(g|%67)(e|%65)(_|%5f)(c|%63)(a|%61)(p|%70)(t|%74)(i|%69)(o|%6f)(n|%6e)([.]|%2e)(j|%6a)(s|%73)(p|%70)";
+filter {
+  if (proto != 6) decide pass;
+  if (dport != knob("port") ?? 8080) decide pass;
+  // Each pair can be far apart in a path or on separate segments.
+  mask m = scan(payload, 4096);
+  if (any(m, market_context)) flow.r0 = flow.r0 | 1;
+  if (any(m, market_page)) flow.r0 = flow.r0 | 2;
+  if (any(m, blogs_context)) flow.r1 = flow.r1 | 1;
+  if (any(m, blogs_page)) flow.r1 = flow.r1 | 2;
+  if (flow.r0 == 3) decide rst("liferay_marketplace_icon", 0);
+  if (flow.r1 == 3) decide rst("liferay_blogs_caption", 0);
+  decide pass;
+}
