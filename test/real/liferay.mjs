@@ -119,7 +119,7 @@ for (const [name, path, key] of [["icon", icon, "iconURL"], ["caption", caption,
 }
 
 if (process.env.FUZZ !== "0") {
-  const { differ } = await import("./fuzz.mjs");
+  const { differ, pathWays } = await import("./fuzz.mjs");
   const groups = [
     ["marketplace context", "marketplace-app-manager-web", "icon", (s) => "/o/" + s + "/icon.jsp"],
     ["icon page", "icon.jsp", "icon", (s) => "/o/marketplace-app-manager-web/" + s],
@@ -130,7 +130,7 @@ if (process.env.FUZZ !== "0") {
   const seed = Number(process.env.SEED ?? 20261217);
   for (const [i, [name, plain, kind, path]] of groups.entries()) {
     const out = await differ({
-      policy, plain, n, seed: seed + i, opts: { dport: 8080 },
+      policy, plain, n, seed: seed + i, opts: { dport: 8080 }, extraWays: pathWays,
       places: [{ name, reads: async (s) => renders(path(s), kind),
         bytes: (s) => bytes("GET", path(s) + (kind === "icon" ? iconQuery : captionQuery)) }],
     });
