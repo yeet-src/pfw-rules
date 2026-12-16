@@ -78,8 +78,9 @@ export default function ({ f, run, stream, get, post, req }) {
   pass("API body names only icon.jsp", post("/api/save", "Content-Type: application/json\r\n", '{"file":"icon.jsp"}'));
   pass("request header names only the module", get("/api/status", "X-Module: marketplace-app-manager-web\r\n"));
   pass("request header names only the JSP", get("/api/status", "X-File: icon.jsp\r\n"));
-  run(f, "documented cost: unrelated upload names both Marketplace tokens",
-    post("/api/article", "Content-Type: text/plain\r\n", "marketplace-app-manager-web icon.jsp"),
+  run(f, "documented cost: document upload names both Marketplace tokens",
+    post("/o/headless-delivery/v1.0/sites/20118/documents", "Content-Type: multipart/form-data; boundary=B\r\n",
+      '--B\r\nContent-Disposition: form-data; name="file"; filename="notes.txt"\r\nContent-Type: text/plain\r\n\r\nmarketplace-app-manager-web icon.jsp\r\n--B--\r\n'),
     "rst(liferay_marketplace_icon)", web);
   stream(f, "documented cost: two requests supply Marketplace tokens",
     [get("/api?module=marketplace-app-manager-web"), get("/api?file=icon.jsp")],
@@ -94,8 +95,9 @@ export default function ({ f, run, stream, get, post, req }) {
   pass("nearby caption JSP name", get("/o/blogs-web/blogs/entry_cover_image_captioo.jsp"));
   pass("nearby blogs context name", get("/o/blogs-wex/blogs/entry_cover_image_caption.jsp"));
   pass("blog article body with only the caption JSP name", post("/api/article", "Content-Type: text/plain\r\n", "entry_cover_image_caption.jsp"));
-  run(f, "documented cost: unrelated upload names both blogs tokens",
-    post("/api/article", "Content-Type: text/plain\r\n", "blogs-web entry_cover_image_caption.jsp"),
+  run(f, "documented cost: document upload names both blogs tokens",
+    post("/o/headless-delivery/v1.0/sites/20118/documents", "Content-Type: multipart/form-data; boundary=B\r\n",
+      '--B\r\nContent-Disposition: form-data; name="file"; filename="notes.txt"\r\nContent-Type: text/plain\r\n\r\nblogs-web entry_cover_image_caption.jsp\r\n--B--\r\n'),
     "rst(liferay_blogs_caption)", web);
   run(f, "different port", get(target), "pass", { dport: 80 });
   run(f, "port knob", get(target), "rst(liferay_marketplace_icon)", { dport: 80, knobs: { port: 80 } });
