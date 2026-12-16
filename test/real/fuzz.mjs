@@ -57,16 +57,35 @@ const WAYS = [
   ["doubled", (p, i) => { p[i] = p[i] + p[i]; }],
   ["dropped", (p, i) => { p[i] = ""; }],
   ["fullwidth", (p, i) => { const c = p[i]; if (c.length === 1 && c > " " && c < "\x7f") p[i] = encodeURIComponent(String.fromCharCode(c.charCodeAt(0) + 0xfee0)); }],
+];
+/* Path routing can also discard a parameter after a segment, remove dot
+ * segments, and collapse repeated slashes. Keep these changes opt-in:
+ * parameter and descriptor tests do not ask a server about path segments. */
+export const pathWays = [
   ["path parameter", (p) => { p.push(";x=1"); }],
   ["dot segment", (p) => { p.unshift("./"); }],
   ["parent segment", (p) => { p.unshift("x/../"); }],
   ["repeated slash", (p) => { p.unshift("/"); }],
 ];
+/* Oracle Net descriptors accept raw ASCII whitespace around a key/value but
+ * do not percent-decode it. Keep these additional mutations opt-in so the
+ * HTTP fuzz runs keep their established seeds and spellings. */
+export const descriptorWays = [
+  ["raw space before", (p, i) => { p[i] = " " + p[i]; }],
+  ["raw tab before", (p, i) => { p[i] = "\t" + p[i]; }],
+  ["raw CR before", (p, i) => { p[i] = "\r" + p[i]; }],
+  ["raw LF before", (p, i) => { p[i] = "\n" + p[i]; }],
+  ["raw space after", (p, i) => { p[i] += " "; }],
+  ["raw tab after", (p, i) => { p[i] += "\t"; }],
+  ["quoted value", (p) => { const eq = p.indexOf("="); if (eq >= 0) { p.splice(eq + 1, 0, '"'); p.push('"'); } }],
+  ["quoted key", (p) => { const eq = p.indexOf("="); if (eq >= 0) { p.splice(eq, 0, '"'); p.unshift('"'); } }],
+  ["quoted padded key", (p) => { const eq = p.indexOf("="); if (eq >= 0) { p.splice(eq, 0, ' ', '"'); p.unshift('"', ' '); } }],
+];
 /* One spelling of `plain`: one to three changes, and which they were. */
-export function spell(plain, rnd) {
+export function spell(plain, rnd, ways = WAYS) {
   const pieces = [...plain], how = [];
   for (let k = 1 + Math.floor(rnd() * 3); k > 0; k--) {
-    const [name, change] = WAYS[Math.floor(rnd() * WAYS.length)];
+    const [name, change] = ways[Math.floor(rnd() * ways.length)];
     change(pieces, Math.floor(rnd() * pieces.length), rnd);
     how.push(name);
   }
@@ -81,23 +100,24 @@ export function spell(plain, rnd) {
  * from the one sent: a server is asked with something harmless, and the
  * policy shown the same spelling carrying what it exists to reset.
  * Returns the counts and the misses, and prints them. */
-export async function differ({ policy, plain, places, n = 4000, seed = 1, opts = {}, wide = 8 }) {
+export async function differ({ policy, plain, places, n = 4000, seed = 1, opts = {}, wide = 8, extraWays = [] }) {
   const resets = await load(policy), rnd = rng(seed);
+  const ways = [...WAYS, ...extraWays];
   const seen = new Set(), todo = [];
   for (let tries = 0; todo.length < n && tries < n * 20; tries++) {
-    const place = places[Math.floor(rnd() * places.length)], s = spell(plain, rnd);
+    const place = places[Math.floor(rnd() * places.length)], s = spell(plain, rnd, ways);
     const key = place.name + "\0" + s.text;
     if (s.text === plain || seen.has(key)) continue;
     seen.add(key); todo.push({ place, ...s });
   }
-  const out = { sent: 0, read: 0, matched: 0, wider: 0, missed: [], byWay: {} };
+  const out = { sent: 0, read: 0, matched: 0, wider: 0, missed: [], byWay: {}, readExamples: {} };
   let next = 0;
   await Promise.all(Array.from({ length: wide }, async () => {
     while (next < todo.length) {
       const t = todo[next++];
       const read = await t.place.reads(t.text), reset = resets(t.place.bytes(t.text), opts);
       out.sent++;
-      if (read) { out.read++; if (reset) out.matched++; else out.missed.push(t); for (const w of new Set(t.how)) out.byWay[w] = (out.byWay[w] ?? 0) + 1; }
+      if (read) { out.read++; if (reset) out.matched++; else out.missed.push(t); for (const w of new Set(t.how)) { out.byWay[w] = (out.byWay[w] ?? 0) + 1; out.readExamples[w] ??= t.text; } }
       else if (reset) out.wider++;
     }
   }));
