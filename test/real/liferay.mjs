@@ -25,12 +25,15 @@ const iconValue = "https://example.invalid/pfw-icon.svg";
 const captionValue = "https://example.invalid/pfw-caption.svg";
 const iconQuery = "?iconURL=" + encodeURIComponent(iconValue);
 const captionQuery = "?coverImageURL=" + encodeURIComponent(captionValue);
+function renderedValue(reply, kind, value) {
+  const body = reply.toString("latin1");
+  return status(reply) === 200 && body.includes(kind === "icon" ?
+    'src="' + value + '"' : "background-image: url(" + value + ")");
+}
 async function renders(target, kind) {
   const iconKind = kind === "icon";
   const reply = await ask("GET", target + (iconKind ? iconQuery : captionQuery));
-  const body = reply.toString("latin1");
-  return status(reply) === 200 && body.includes(iconKind ?
-    'src="' + iconValue + '"' : "background-image: url(" + captionValue + ")");
+  return renderedValue(reply, kind, iconKind ? iconValue : captionValue);
 }
 
 if (!(await until(async () => (await head("/")) === 200, 180))) {
@@ -84,7 +87,9 @@ const routes = [
 console.log("Fixed DXP route answers");
 for (const [name, path, expected] of routes) {
   const got = await head(path);
-  check(name, got === expected, "HTTP " + got + ", expected " + expected);
+  const rendered = expected === 200 ? await renders(path, name.startsWith("icon") ? "icon" : "caption") : false;
+  check(name, got === expected && (expected !== 200 || rendered),
+    "HTTP " + got + ", expected " + expected + (expected === 200 ? ", target JSP " + rendered : ""));
 }
 check("semicolon before icon is another 200 page", !(await renders("/o/marketplace-app-manager-web/;icon.jsp", "icon")));
 check("semicolon before caption is another 200 page", !(await renders("/o/blogs-web/blogs/;entry_cover_image_caption.jsp", "caption")));
@@ -113,7 +118,7 @@ for (const [name, path, key] of [["icon", icon, "iconURL"], ["caption", caption,
   ];
   for (const [kind, method, target, headers, body, chunked, expected] of tests) {
     const reply = await ask(method, target, headers, body, chunked);
-    const read = status(reply) === 200 && reply.toString("latin1").includes(value);
+    const read = renderedValue(reply, name, value);
     check(name + " " + kind, read === expected, "HTTP " + status(reply) + ", marker " + read);
   }
 }

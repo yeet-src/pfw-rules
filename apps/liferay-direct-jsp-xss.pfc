@@ -19,10 +19,10 @@
 // The two rules reset a connection once it has carried both the relevant
 // module context name and JSP name, however far apart in a path. They block
 // direct requests to either JSP with any method, query or body. Harmless
-// direct requests for those JSPs stop too. An upload or a later request on
-// the same connection that names both strings in either pair may be reset;
-// case-changed names that the server refuses also stop. These rules are
-// deliberately broader than the two URIs.
+// direct requests for those JSPs stop too. An unrelated upload carrying
+// both names in either pair, or a later request on the same connection
+// that supplies the second name, also stops. Case-changed names that the
+// server refuses stop as well. These rules are broader than the two URIs.
 //
 // Source check: at Portal 7.4.3.129-ga129, the Marketplace module's
 // bnd.bnd lines 1-4 gives its context; icon.jsp lines 10-26 reads and emits
