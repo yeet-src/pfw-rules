@@ -21,9 +21,10 @@
 // direct requests to either JSP with any method, query or body. Harmless
 // direct requests for those JSPs stop too. An upload or a later request on
 // the same connection that names both strings in either pair may be reset;
-// these rules are deliberately broader than the two URIs.
+// case-changed names that the server refuses also stop. These rules are
+// deliberately broader than the two URIs.
 //
-// Source-only check: at Portal 7.4.3.129-ga129, the Marketplace module's
+// Source check: at Portal 7.4.3.129-ga129, the Marketplace module's
 // bnd.bnd lines 1-4 gives its context; icon.jsp lines 10-26 reads and emits
 // iconURL. Fix 0c3ab8936429a1bc48d915fdd801580de592fd9e escapes it at
 // line 11. At Portal 7.4.3.132-ga132, blogs-web/bnd.bnd lines 1-4 gives
@@ -38,14 +39,18 @@
 // strips path parameters, decodes percent escapes once and normalizes //
 // and dot segments before routing.
 //
-// The fixed-for-4388 liferay/portal:7.4.3.132-ga132 image was unpacked (digest
-// sha256:f122cdc50c1d65ef22f1d60688fc357858693464081662f26b66bbbc187ea8b8)
-// and fixed-for-both liferay/dxp:2025.q1.5-lts was unpacked (digest
-// sha256:bd5c2d17cef31cb5d15b498eb4a0bc193f319c75169ba25ed498ac43636bfe4a),
-// but neither was run: this machine lacks chroot. No exploit or affected release was
-// run. The rules do not cover TLS, HTTP/2, a proxy that hides these context
-// paths before the filter, or other routes that render attacker-supplied
-// values. Upgrade to fix those paths too.
+// Live check: fixed liferay/dxp:2025.q1.5-lts was run here from Docker Hub,
+// digest sha256:bd5c2d17cef31cb5d15b498eb4a0bc193f319c75169ba25ed498ac43636bfe4a.
+// test/real/liferay.mjs checked 60 harmless fixed-server answers and 6000
+// generated requests, seeds 20261217-20261220. The server rendered a target
+// JSP for 376 generated spellings; the policy reset all 376, missing none.
+// It reads URL values from query, form and multipart fields, including a
+// chunked form body. JSON fields and headers do not supply those values.
+// An oversized 6 kB path parameter is refused with 414. The fixed Portal
+// image was unpacked but not run; no affected release or exploit was run.
+// The rules do not cover TLS, HTTP/2, a proxy that hides these context paths
+// before the filter, or other routes that render attacker-supplied values.
+// Upgrade to fix those paths too.
 //
 // Reassembly follows port 8080. Changing the port knob alone does not move
 // reassembly; change this number too when guarding another port.

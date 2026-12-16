@@ -20,7 +20,7 @@ name: test
 # A second job asks real .NET Framework, on Windows, what the token that
 # runtimes/aspnet-anticsrf.pfc lets through actually looks like.
 #
-# A third starts the real servers seven policies were written against and
+# A third starts the real servers eight policies were written against and
 # asks each which spellings of a request it reads (test/real/). Harmless
 # requests only: a method name the action does not have, a protocol the
 # server refuses, a command that wants a login first.
@@ -236,7 +236,7 @@ jobs:
           .\layout.exe
           exit $LASTEXITCODE
 
-  # Seven policies match what a server accepts, not what an advisory printed.
+  # Eight policies match what a server accepts, not what an advisory printed.
   # What each server accepts is asked of it here, so a release that reads a
   # request differently fails this job instead of going unnoticed.
   real-servers:
@@ -248,6 +248,30 @@ jobs:
         with:
           node-version: '24'
 
+      # The real-server scripts compile the policy through pfw-core's
+      # interpreter. Ask Liferay first, so its result is visible even if a
+      # later container cannot start.
+      - uses: actions/checkout@v5
+        with:
+          repository: yeet-src/pfw-core
+          path: pfw-core
+
+      - name: Start fixed Liferay DXP 2025.Q1.5
+        run: |
+          set -euo pipefail
+          docker image prune -af
+          docker run -d --name liferay -p 127.0.0.1:8280:8080 \
+            liferay/dxp@sha256:bd5c2d17cef31cb5d15b498eb4a0bc193f319c75169ba25ed498ac43636bfe4a
+
+      - name: Which Liferay direct JSP spellings the fixed release serves, and 6000 more
+        run: |
+          set -euo pipefail
+          trap 'docker rm -f liferay >/dev/null 2>&1 || true; docker image prune -af >/dev/null' EXIT
+          if ! PFW_CORE="$PWD/pfw-core" node test/real/liferay.mjs 8280; then
+            docker logs liferay 2>&1 | tail -100
+            exit 1
+          fi
+
       - name: Start Struts 2.3.28, ProFTPD with mod_copy, and Plex Media Server
         run: |
           set -euo pipefail
@@ -258,14 +282,6 @@ jobs:
             sed -i "s/^#LoadModule mod_copy.c/LoadModule mod_copy.c/" /etc/proftpd/modules.conf
             proftpd -v
             exec proftpd -n'
-
-      # The scripts that fuzz run the policy in pfw-core's interpreter, which
-      # needs no build. This is pfw-core as it is today, not the commit pfw
-      # pins: the job above tests that one.
-      - uses: actions/checkout@v5
-        with:
-          repository: yeet-src/pfw-core
-          path: pfw-core
 
       - name: Which spellings of the method prefix Struts reads, and 4000 more against the policy
         run: PFW_CORE="$PWD/pfw-core" node test/real/struts.mjs 8080
