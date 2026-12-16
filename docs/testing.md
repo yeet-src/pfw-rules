@@ -146,7 +146,7 @@ case is named below. Those answers and source checks are the cases:
 | asked | what it showed |
 |---|---|
 | Tomcat 9.0 | which path spellings reach the same servlet |
-| Liferay Portal 7.4.3.129-ga129 and 7.4.3.132-ga132, fixes 0c3ab89 and afd9e77, and Tomcat 9.0.111 source | The Marketplace icon and blogs caption JSPs are registered under their module web contexts, read `iconURL` and `coverImageURL`, and the fixes escape those values. Source only: fixed Portal 7.4.3.132 and DXP 2025.Q1.5 images could not start because `chroot` is absent, so no real-server differential fuzz was run (`apps/liferay-direct-jsp-xss.pfc`). |
+| Liferay Portal 7.4.3.129-ga129 and 7.4.3.132-ga132, fixes 0c3ab89 and afd9e77, Tomcat 9.0.111 source, and fixed DXP 2025.Q1.5 | The Marketplace icon and blogs caption JSPs are registered under their module web contexts, read `iconURL` and `coverImageURL`, and the fixes escape those values. The fixed server answered 60 harmless route and parameter checks; `test/real/liferay.mjs` checks 6000 generated spellings against `apps/liferay-direct-jsp-xss.pfc` on every push. |
 | GeoServer 2.28.5 and fix 4cac11f1 source; fixed GeoServer 2.28.6.1 with the WPS extension | WPS Execute query, form, XML and path spellings; charset and case normalization; refused neighbours. `test/real/geoserver.mjs` asks the fixed server and checks 6000 generated spellings against `apps/geoserver-wps-execute.pfc` on every push. |
 | Zimbra proxy template before and at dcdfd49171fd; Debian NGINX 1.26.3; OnlyOffice `server.js` at zimbra-10.1.17 and zimbra-10.1.21; Express 4.21.2 | which `/zdocument/<server-id>/docbuilder` spellings the fixed proxy blocks, and which methods the DocService route registers (`test/fixtures/zimbra-*-answers.json`). Complete Zimbra Network Edition was not run; the source and harmless proxy/route requests support `apps/zimbra-docbuilder.pfc`. |
 | Zimbra proxy template before and at dcdfd49171fd; OnlyOffice `server.js` and `canvasservice.js` at zimbra-10.1.17 and zimbra-10.1.21; Express 4.17.1 and NGINX 1.26.3 parsing source | The public proxy rewrites `/zdocument/<server-id>/downloadas/<docid>` to OnlyOffice's POST route, whose handler dispatches `save` and `savefromorigin` from `cmd` in the query. A local NGINX + Express route model answered 11 accepted and six refused harmless spellings. `apps/zimbra-downloadas.pfc` rests on source alone as product verification: no complete Zimbra Network Edition release was run, so no differential fuzz or saved product answers exist. |
@@ -167,12 +167,14 @@ case is named below. Those answers and source checks are the cases:
 | Linux's NFS client and nfsd | what a mount's CREATE_SESSION asks for, and how nfsd frames a call: fragments, the tag's limit, long credentials |
 | openssl 3.6, curl, python, node | the ClientHellos they send (`test/fixtures/clienthello-*.bin`) |
 
-Seven of these are asked again on every push, by the scripts in `test/real/`.
+Eight of these are asked again on every push, by the scripts in `test/real/`.
 The `real-servers` job starts Struts 2.3.28, ProFTPD, Plex Media Server and
-fixed GeoServer 2.28.6.1 and fixed Oracle 23.26.4 in containers, and CircleCI
+fixed GeoServer 2.28.6.1, fixed Oracle 23.26.4 and fixed Liferay DXP 2025.Q1.5
+in containers, and CircleCI
 MCP Server 0.19.2 from npm. Harmless requests ask which spellings each reads: an unknown method, an
-incomplete WPS operation, a refused protocol, a command requiring login, an
-XML DB GET without Authorization through Oracle Net, or
+incomplete WPS operation, a refused protocol, a command requiring login, a
+direct JSP with an example.invalid URL, an XML DB GET without Authorization
+through Oracle Net, or
 a DELETE naming an MCP route. In the same job the
 runner's own kernel serves an export and mounts it, as NFSv4.1 and as 4.2,
 through a relay that keeps what the client sent: the session it asks for has

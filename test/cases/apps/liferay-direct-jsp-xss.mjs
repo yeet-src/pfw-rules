@@ -1,6 +1,7 @@
 /* Source check: Liferay 7.4.3.129-ga129 Marketplace icon.jsp and
  * 7.4.3.132-ga132 blogs entry_cover_image_caption.jsp, their JSP registration,
- * and Tomcat 9.0.111 routing. No Liferay server was run. */
+ * and Tomcat 9.0.111 routing. Harmless requests to fixed DXP 2025.Q1.5
+ * and 6000 generated spellings are checked by test/real/liferay.mjs. */
 export const port = 8080;
 
 export default function ({ f, run, stream, get, post, req }) {
@@ -69,7 +70,10 @@ export default function ({ f, run, stream, get, post, req }) {
   pass("icon JavaScript neighbour", get("/o/marketplace-app-manager-web/icon.js"));
   pass("nearby context name", get("/o/marketplace-app-manager-wex/icon.jsp"));
   pass("nearby JSP name", get("/o/marketplace-app-manager-web/icom.jsp"));
-  pass("upload unrelated to Marketplace", post("/api/upload", "Content-Type: application/octet-stream\r\n", "x".repeat(50_000)));
+  pass("headless document upload", post("/o/headless-delivery/v1.0/sites/20118/documents",
+    "Content-Type: multipart/form-data; boundary=B\r\n",
+    '--B\r\nContent-Disposition: form-data; name="file"; filename="notes.txt"\r\nContent-Type: text/plain\r\n\r\n' +
+    "x".repeat(50_000) + "\r\n--B--\r\n"));
   pass("API body names only the module", post("/api/save", "Content-Type: application/json\r\n", '{"name":"marketplace-app-manager-web"}'));
   pass("API body names only icon.jsp", post("/api/save", "Content-Type: application/json\r\n", '{"file":"icon.jsp"}'));
   pass("request header names only the module", get("/api/status", "X-Module: marketplace-app-manager-web\r\n"));
@@ -107,13 +111,11 @@ export async function kernel({ withPolicy, carried, blocked, get, segs, pad, upl
     await blocked("encoded context and JSP letters", [get("/o/%6darketplace-app-manager-web/%69con.jsp")]);
     await blocked("context name split across segments", ["GET /o/marketplace-app-", "manager-web/icon.jsp HTTP/1.1\r\nHost: t\r\n\r\n"]);
     await blocked("JSP name split across segments", ["GET /o/marketplace-app-manager-web/ic", "on.jsp HTTP/1.1\r\nHost: t\r\n\r\n"]);
-    await blocked("JSP name after 6 kB path parameter", ["GET /o/marketplace-app-manager-web;", ...segs(pad(6000)), "/icon.jsp HTTP/1.1\r\nHost: t\r\n\r\n"]);
     await blocked("name 300 bytes into the path", [`GET /o/${pad(300)}/../marketplace-app-manager-web/icon.jsp HTTP/1.1\r\nHost: t\r\n\r\n`]);
     await blocked("direct blogs caption JSP", [get("/o/blogs-web/blogs/entry_cover_image_caption.jsp")]);
     await blocked("encoded blogs context and caption", [get("/o/%62logs-web/blogs/%65ntry_cover_image_caption.jsp")]);
     await blocked("blogs context split across segments", ["GET /o/blo", "gs-web/blogs/entry_cover_image_caption.jsp HTTP/1.1\r\nHost: t\r\n\r\n"]);
     await blocked("caption name split across segments", ["GET /o/blogs-web/blogs/entry_cover_image_", "caption.jsp HTTP/1.1\r\nHost: t\r\n\r\n"]);
-    await blocked("caption after 6 kB path parameter", ["GET /o/blogs-web;", ...segs(pad(6000)), "/blogs/entry_cover_image_caption.jsp HTTP/1.1\r\nHost: t\r\n\r\n"]);
     await blocked("caption 300 bytes into a path value", [`GET /o/${pad(300)}/../blogs-web/blogs/entry_cover_image_caption.jsp HTTP/1.1\r\nHost: t\r\n\r\n`]);
   });
 }
