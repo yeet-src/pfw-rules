@@ -153,13 +153,13 @@ case is named below. Those answers and source checks are the cases:
 | PHP 8.3 under Apache 2.4 | which multipart spellings are parsed, and how deep names nest |
 | Log4j 2.14.1 | which strings make the logger open a connection (`test/fixtures/log4j-2.14.1-lookups.json`) |
 | FastAPI on uvicorn | how paths are routed, queries decoded and header lines parsed |
+| Next.js 15.2.3 from npm on Node 24 | which spellings of `x-middleware-subrequest` its Node parser reads in `rawHeaders`, and which the fixed middleware strips. `test/real/next.mjs` asks 4000 generated requests with seed 20261216 against `runtimes/next-middleware-subrequest.pfc`; 44 were read, all reset. |
 | CircleCI MCP Server 0.19.2 from npm, and 0.19.1/fix source | which harmless `/mcp` route spellings the fixed server accepts; 4000 generated requests checked against `ai/circleci-mcp-remote.pfc`, seed 20261214 (`test/real/circleci.mjs`). |
 | Apache 2.4 with mod_php | which path spellings execute a PHP file |
 | nginx 1.27, httpd 2.4.71 | how cleartext HTTP/2 is started |
 | `unserialize()` in PHP 8.3 | which strings become an object, and through which transports |
 | Struts 2.3.28 on Jetty | which spellings of the `method:` prefix are read, and from where |
 | Plex Media Server 1.43.5 | which spellings of the `protocol` parameter a timeline subscription reads |
-| Oracle AI Database 26ai Free 23.26.4.0.0, Docker Hub `gvenzl/oracle-free:23.26.4-slim-faststart` at digest `sha256:68da94daa0243ff60bb8d595f3152bf8c8c228a95579680196f55c6482137e65` | A harmless TNS CONNECT followed by GET / returns HTTP 401 from XML DB for accepted `PRESENTATION=HTTP` descriptor spellings. `test/real/oracle.mjs` asks the fixed listener again in CI and compares generated spellings to `apps/oracle-xdb-listener.pfc`. Oracle's listener source was unavailable, and no affected version or exploit was run. |
 | ProFTPD 1.3.8 with mod_copy | which spellings of `SITE CPFR` it recognises, and the Telnet bytes it strips |
 | OpenJDK 17's Base64 decoders | that the Java4Shell shape is never valid Base64 |
 | Spiral 3.17.0/3.17.1 source, PHP 8.4.28's cookie parser and RoadRunner's handler source | the default `sid` name, fixed validator's alphabet, percent-decode behavior, PHP duplicate cookie order and name case; a complete Spiral server was not run because Packagist was unreachable |
@@ -168,10 +168,9 @@ case is named below. Those answers and source checks are the cases:
 
 Seven of these are asked again on every push, by the scripts in `test/real/`.
 The `real-servers` job starts Struts 2.3.28, ProFTPD, Plex Media Server and
-fixed GeoServer 2.28.6.1 and fixed Oracle 23.26.4 in containers, and CircleCI
-MCP Server 0.19.2 from npm. Harmless requests ask which spellings each reads: an unknown method, an
-incomplete WPS operation, a refused protocol, a command requiring login, an
-XML DB GET without Authorization through Oracle Net, or
+fixed GeoServer 2.28.6.1 in containers, and CircleCI MCP Server 0.19.2 and
+Next.js 15.2.3 from npm. Harmless requests ask which spellings each reads: an unknown method, an
+incomplete WPS operation, a refused protocol, a command requiring login, or
 a DELETE naming an MCP route. In the same job the
 runner's own kernel serves an export and mounts it, as NFSv4.1 and as 4.2,
 through a relay that keeps what the client sent: the session it asks for has

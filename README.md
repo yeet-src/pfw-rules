@@ -1,7 +1,7 @@
 # pfw-rules
 
 Policies for the [pfw](https://github.com/yeet-src/pfw) firewall: virtual
-patches for remote-code-execution bugs, mostly those being exploited now, and a
+patches for remote-code-execution bugs that are being exploited now, and a
 few rules about HTTP itself. Each one is a pfw-C program that runs at XDP,
 before a packet reaches the server.
 
@@ -26,6 +26,7 @@ pick the one for the thing you cannot upgrade yet.
 | WordPress with LocateAndFilter through 1.7.1 | `cms/locateandfilter-preview.pfc` |
 | Node.js | `runtimes/node2shell.pfc` |
 | Next.js 15 or 16, or React Server Components | `runtimes/react2shell.pfc` |
+| Self-hosted Next.js with authorization in middleware | `runtimes/next-middleware-subrequest.pfc` |
 | Ruby: Rails, Sinatra or any Rack app | `runtimes/ruby2shell.pfc` |
 | Spiral Framework with file-backed sessions | `runtimes/spiral-session.pfc` |
 | Java, any application | `runtimes/java4shell.pfc`; with an old Log4j, `runtimes/log4shell.pfc`; on Tomcat, `runtimes/tomcat-strict-path.pfc` |
@@ -39,7 +40,6 @@ pick the one for the thing you cannot upgrade yet.
 | GeoServer with WPS and native GDAL before 2.27.7, 2.28.6 or 3.0.2 | `apps/geoserver-wps-execute.pfc` |
 | Struts 2 with Dynamic Method Invocation on | `runtimes/struts-method-prefix.pfc` |
 | Plex Media Server | `apps/plex-timeline-protocol.pfc` |
-| Oracle Database with XML DB HTTP through Oracle Net | `apps/oracle-xdb-listener.pfc` |
 | ONLYOFFICE Document Server | `apps/onlyoffice-encrypted-upload.pfc` |
 | AhsayCBS | `apps/ahsaycbs-update-receivers.pfc` |
 | FreeSWITCH with inbound SIP chat enabled | `apps/freeswitch-sip-message.pfc` |
@@ -82,7 +82,6 @@ One product, one endpoint, one bug.
 | [`apps/zimbra-downloadas.pfc`](apps/zimbra-downloadas.pfc) | Zimbra Network Edition with OnlyOffice Document Editing. CVE-2026-93643 and CVE-2026-93644; source verified at 10.1.17 and 10.1.21. | Connections carrying `/zdocument/` and `/downloadas`, including encoded path letters. Legitimate document saves and exports stop. | 80 |
 | [`apps/nextcloud-builtin-code.pfc`](apps/nextcloud-builtin-code.pfc) | Nextcloud's built-in Collabora server (richdocumentscode) before 26.4.303. CVE-2026-110447. In CISA KEV. | Requests for the app's `proxy.php`. | 80 |
 | [`apps/plex-timeline-protocol.pfc`](apps/plex-timeline-protocol.pfc) | Plex Media Server before 1.43.3.10861. CVE-2026-96652, the first step of the Plex2Shell chain. In CISA KEV. | Requests whose `protocol` parameter holds more than a bare word: a colon, a slash, a percent sign. | 32400 |
-| [`apps/oracle-xdb-listener.pfc`](apps/oracle-xdb-listener.pfc) | Oracle Database 19.3–19.32, 21.3–21.24 and 23.4.0–23.26.3 with XML DB HTTP through the Oracle Net listener. CVE-2026-127507. | Oracle Net connections selecting the XML DB HTTP presentation. XML DB HTTP and WebDAV through the listener stop; ordinary SQL connections pass, but a SQL payload containing the same descriptor text is reset. Direct XML DB HTTP/HTTPS ports are outside this policy. | 1521 |
 | [`apps/onlyoffice-encrypted-upload.pfc`](apps/onlyoffice-encrypted-upload.pfc) | ONLYOFFICE Document Server 5.1.5–5.6.2. CVE-2021-3199. In CISA KEV. | Uploads that begin `ENCRYPTED;` and then name anything but a file extension; with `strict` set, compressed and chunked request bodies as well. | 80 |
 | [`apps/nfsd-session-cache.pfc`](apps/nfsd-session-cache.pfc) | The Linux kernel's NFS server serving NFSv4.1 or 4.2, from 3.16 until 5.10.275, 5.15.226, 6.1.193, 6.6.163, 6.12.117, 6.18.61 and 7.3.2. CVE-2026-99362 (NFS2ROOT). | NFSv4.1 sessions whose CREATE_SESSION asks for a cached reply under 2560 bytes, wherever in a COMPOUND it stands (Linux's client asks for 7584, and nfsd keeps at most 2128); calls sent as several RPC fragments, or with a credential over 400 bytes. | 2049 |
 | [`apps/ahsaycbs-update-receivers.pfc`](apps/ahsaycbs-update-receivers.pfc) | AhsayCBS up to 9.15.2.69 and 10.3.4.44. CVE-2026-105134. In CISA KEV. | Requests that name `UpdateReceivers`, the replication endpoint the exploit chain ends in. | 80 |
@@ -120,6 +119,7 @@ A language runtime, library or server that every application on it shares.
 | [`runtimes/php2shell.pfc`](runtimes/php2shell.pfc) | PHP before 8.2.35, 8.3.36, 8.4.27, 8.5.12. CVE-2026-109618, CVE-2026-109619. In CISA KEV. | The `PHP_SESSION_UPLOAD_PROGRESS` field; multipart with `Transfer-Encoding`; field names nested eight deep; optionally all multipart. | 80 |
 | [`runtimes/node2shell.pfc`](runtimes/node2shell.pfc) | Node.js before 22.23.4, 24.22.1, 26.12.1. CVE-2026-111497, the bundled Brotli decoder. In CISA KEV. | Requests whose body is Brotli-compressed: a `Content-Encoding` header whose whole value is `br`. | 3000 |
 | [`runtimes/react2shell.pfc`](runtimes/react2shell.pfc) | React Server Components 19.0.0–19.2.0; Next.js app router 15.0.0–16.0.6. CVE-2025-55182. In CISA KEV. | A reference that walks to `constructor` or `__proto__`; a JSON `\u` escape of a character that spells one, also in UTF-16LE; any `Transfer-Encoding`. | 3000 |
+| [`runtimes/next-middleware-subrequest.pfc`](runtimes/next-middleware-subrequest.pfc) | Self-hosted Next.js 11.1.4–12.3.4, 13.x before 13.5.9, 14.x before 14.2.25, 15.x before 15.2.3, when authorization is in middleware. CVE-2025-29927. In CISA KEV. | A request header named `x-middleware-subrequest`, regardless of value or letter case. | 3000 |
 | [`runtimes/ruby2shell.pfc`](runtimes/ruby2shell.pfc) | Ruby before 3.3.14, 3.4.13, 4.0.10, under Rack. CVE-2026-132825, the case-mapping overflow. | Multipart fields whose own `Content-Type` is `text/plain` with a legacy single-byte `charset` (ISO-8859-x, Windows-125x), however padded. | 3000 |
 | [`runtimes/java4shell.pfc`](runtimes/java4shell.pfc) | OpenJDK 17.0.6+, 21, 25, 27 on x86-64 with AVX-512 VBMI. CVE-2026-114938. | Base64 of the one shape that reaches the decoder bug: a 1–3 character tail ending in `=` after whole 64-character blocks. No encoder produces it. | 8080 |
 | [`runtimes/aspnet-anticsrf.pfc`](runtimes/aspnet-anticsrf.pfc) | Idunno.AntiCsrf 0.9.1, an abandoned ASP.NET library. CVE-2026-131914. Exploited; there will be no fix. | A `__CSRFTOKEN` form field holding anything but the serialized string the module itself writes. | 80 |
@@ -174,8 +174,6 @@ HTTP/2, on a FastCGI socket or on an AJP port. Two are exceptions:
 handshake, and `ftp/proftpd-mod-copy.pfc` reads an FTP control connection,
 until the client turns TLS on with `AUTH TLS`. `apps/nfsd-session-cache.pfc`
 is not about HTTP at all: it reads the RPC calls of NFS.
-`apps/oracle-xdb-listener.pfc` reads plaintext Oracle Net CONNECT descriptors
-on the database listener port; it cannot see inside TLS-protected connections.
 
 **Applying one resets the connections it guards.** Connections already open
 on the policy's port are reset when it is applied, because a stream first seen
@@ -188,7 +186,7 @@ of these cannot have both yet.
 legitimate use of that endpoint: blog clients that post to Roller over
 XML-RPC, WP Rocket beacon reports for page optimizations, Confluence SOAP
 integrations, the guardrail tester in LiteLLM's admin
-UI, XML DB HTTP and WebDAV through Oracle Net, document editing through Nextcloud's built-in Collabora, changes to an
+UI, document editing through Nextcloud's built-in Collabora, changes to an
 AhsayCBS replication, LocateAndFilter map previews, public DocBuilder use in
 Zimbra, document saves and exports through Zimbra's DownloadAs route, file
 copies over FTP with mod_copy, the "Test" button on a saved Grafana contact point. `geoserver-stored-query` resets
@@ -226,6 +224,7 @@ The cases come from running the named software or reading its source, as each ro
 | every policy | A recorded admin session on a real WordPress 7.1.5 (login, settings, a post written and edited, an upload, a comment): 25 requests, none reset by any policy. |
 | `node2shell` | Express 5 and Koa on Node 24: which `Content-Encoding` spellings reach the Brotli decoder. Only valid Brotli was sent, to a patched Node. |
 | `react2shell` | Next.js 16.0.6 with React 19.2.0: which bodies, headers, part charsets, JSON escapes and transfer codings reach the reference walk, by a reference that throws while walking. No exploit was sent. |
+| `next-middleware-subrequest` | Next.js 15.2.3 from npm on Node 24: its rawHeaders API route reported which harmless header spellings the HTTP server parsed, and middleware reported whether the fixed version removed them. `test/real/next.mjs` asked 4000 more with seed 20261216: 44 were read, all 44 reset. No exploit or affected release was run. |
 | `ruby2shell` | Rack 3.2.9 and 2.2.21 on Ruby 3.3.8: which spellings of a multipart field's `charset` Rack tags it with, read back from a harmless field. No overflow was triggered; Rails was not run. |
 | `log4shell` | Log4j 2.14.1: which of 25 lookup spellings made the logger connect out. All 17 that did are reset. |
 | `java4shell` | The shape shirudo's `java-base64` guard refuses inside the JVM, and OpenJDK 17: its decoder refuses every form of it, and no encoder output of 1 to 5,000 bytes has it. Not run on an affected x86-64 JVM. |
@@ -244,7 +243,6 @@ The cases come from running the named software or reading its source, as each ro
 | `vite-virtual-modules` | Vite 6.4.5, 7.3.7 and 8.3.6 request and resolver source, plus the escaping fix in e5f23b6; harmless requests to fixed Vite 6.4.6, 7.3.8 and 8.3.7 on localhost, including each ID, encoded bytes, a 300-byte base path and nearby refused paths. Vite 8's Rolldown binary fix and affected releases were not run. |
 | `unrealircd-label` | The IRC tag parser and labeled-response module at the last affected commit 59546a2 and fix 05b5f5f: a forbidden decoded delimiter needs a backslash on the wire. Interpreter cases use benign unknown escapes only. The fixed server was not run: its download host did not resolve here, and this machine has neither a C compiler nor make. |
 | `nfsd-session-cache` | The kernel's own NFS client and server, Linux 6.10 and the runner's kernel in CI: two real mounts, vers=4.1 and 4.2, recorded on their way to nfsd. The client's CREATE_SESSION asks for 7584 bytes, as one fragment with an empty tag; nfsd reads a call in two fragments, a tag of 128 bytes and a credential of 800. On Linux 6.12, mounts through a loopback the policy was enforcing on: 64 MB written and read back, nothing reset but the calls sent to be. No affected kernel was attacked and no other vendor's client was run. |
-| `oracle-xdb-listener` | Oracle AI Database 26ai Free 23.26.4.0.0 from the fixed Docker Hub image: harmless TNS CONNECT and GET / requests identified the case, whitespace and quoted spellings that reach XML DB HTTP and neighbours that do not. A python-oracledb SQL client completed `SELECT 1 FROM DUAL`. `test/real/oracle.mjs` asks it again in CI; 153 of 4000 generated spellings reached XML DB HTTP, and all were reset. Oracle's listener source was unavailable; no affected release or exploit was run. |
 | `h2c` | nginx 1.27 and httpd 2.4.71 with cleartext HTTP/2 enabled. |
 | `quic` | The QUIC Initial packet a real curl sends with `--http3-only`. That a refused client falls back to TCP was not tested. |
 | `legacy-clients` | The ClientHellos twelve real client stacks send: openssl 3.6, curl on macOS, Alpine and CentOS 7, BusyBox wget, Go, Java 17, node, python. Only macOS's curl offers a weak suite. |

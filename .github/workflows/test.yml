@@ -305,52 +305,17 @@ jobs:
           trap 'kill "$pid" 2>/dev/null || true' EXIT
           PFW_CORE="$PWD/pfw-core" node test/real/circleci.mjs 18000
 
-      - name: Start fixed Oracle 23.26.4 with XML DB HTTP through its listener
+      - name: Which spellings of the Next.js middleware header the fixed release parses
         run: |
           set -euo pipefail
-          docker rm -f struts plex proftpd geoserver
-          docker image prune -af
-          docker run -d --name oracle -p 127.0.0.1:1521:1521 -p 127.0.0.1:8080:8080 \
-            -e ORACLE_PASSWORD=LocalTestOnly123 \
-            gvenzl/oracle-free@sha256:68da94daa0243ff60bb8d595f3152bf8c8c228a95579680196f55c6482137e65
-          for i in $(seq 1 180); do
-            if docker logs oracle 2>&1 | grep -q 'DATABASE IS READY TO USE'; then break; fi
-            sleep 2
-          done
-          docker logs oracle 2>&1 | grep 'DATABASE IS READY TO USE'
-          docker exec -i oracle bash -lc 'sqlplus -s / as sysdba' <<'SQL'
-          WHENEVER SQLERROR EXIT SQL.SQLCODE
-          EXEC DBMS_XDB_CONFIG.SETHTTPPORT(8080);
-          ALTER SYSTEM SET SHARED_SERVERS=1 SCOPE=BOTH;
-          ALTER SYSTEM REGISTER;
-          ALTER USER SYSTEM IDENTIFIED BY "LocalTestOnly123" ACCOUNT UNLOCK;
-          EXIT;
-          SQL
+          npm install --prefix test/real/next-app --ignore-scripts --no-audit --no-fund
+          NEXT_TELEMETRY_DISABLED=1 npm run build --prefix test/real/next-app
+          NEXT_TELEMETRY_DISABLED=1 npm run start --prefix test/real/next-app >"$RUNNER_TEMP/next.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          PFW_CORE="$PWD/pfw-core" node test/real/next.mjs 3100
 
-      - name: Check ordinary SQL client traffic still works on the fixed release
-        run: |
-          set -euo pipefail
-          python3 -m venv "$RUNNER_TEMP/oracle-client"
-          "$RUNNER_TEMP/oracle-client/bin/pip" install -q oracledb==3.4.2
-          "$RUNNER_TEMP/oracle-client/bin/python" - <<'PY'
-          import oracledb
-          c = oracledb.connect(user="system", password="LocalTestOnly123", dsn="127.0.0.1:1521/FREE")
-          q = c.cursor()
-          assert q.execute("select 1 from dual").fetchone() == (1,)
-          value = q.var(oracledb.DB_TYPE_CLOB)
-          value.setvalue(0, "a" * 300_000)
-          assert q.execute("select dbms_lob.getlength(:v) from dual", v=value).fetchone() == (300_000,)
-          print("ordinary SQL SELECT and 300 kB CLOB bind succeeded on", c.version)
-          c.close()
-          PY
-
-      - name: Which Oracle Net descriptors select XML DB HTTP, and 4000 more
-        run: |
-          set -euo pipefail
-          trap 'docker rm -f oracle >/dev/null' EXIT
-          PFW_CORE="$PWD/pfw-core" node test/real/oracle.mjs 1521
-
-      # The seventh is not a container: apps/nfsd-session-cache.pfc is about
+      # The sixth is not a container: apps/nfsd-session-cache.pfc is about
       # the kernel's NFS server and what the kernel's client asks of it, so
       # the runner's own kernel serves an export and mounts it, with vers=4.1
       # and vers=4.2, through a relay that keeps what the client sent.

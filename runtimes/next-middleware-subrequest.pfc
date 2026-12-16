@@ -1,0 +1,44 @@
+// @description Resets Next.js requests with the middleware subrequest header.
+// @patches Self-hosted Next.js with middleware auth before branch fixes
+// @cve CVE-2025-29927
+// @severity critical
+// @tags nextjs, auth-bypass
+// @knob port  The port to guard.
+//
+// Affected: 11.1.4–12.3.4, 13.x before 13.5.9, 14.x before 14.2.25,
+// 15.x before 15.2.3. Upgrade to the fixed release in the same branch
+// or a later version.
+// On affected servers the x-middleware-subrequest header supplied recursion
+// state to the middleware sandbox. A client could make middleware skip its
+// authorization check. This resets a header line of that name, in any case,
+// whatever its value. It does not guess at one particular bypass value.
+//
+// Checked against Next.js v15.2.2 source: router-server.ts lines 177–181
+// calls filterInternalHeaders, utils.ts lines 40–61 does not remove this
+// header, and sandbox.ts lines 94–113 reads it and can skip middleware.
+// Fix commit 52a078da, utils.ts lines 53–69, removes an external copy.
+// Next.js 15.2.3 from npm was run on Node 24 with a page, middleware and
+// API route. Its rawHeaders reported the exact name in any letter case,
+// with an empty value, tabs after the colon, repeats and after 300 bytes
+// of earlier headers. It returned 400 for space or tab before the colon,
+// folded lines and bare LF; underscores and longer names stayed distinct.
+// Differential check: seed 20261216, 4000 harmless generated requests;
+// 44 had the exact parsed name, and this policy reset all 44. No exploit
+// or affected release was run.
+//
+// Ordinary pages, API calls and uploads without this header pass. A client
+// that deliberately sends it for diagnostics, or a proxy that adds it before
+// this policy, is reset. A text upload with a CRLF followed immediately by
+// this header-shaped line is reset too: this byte rule cannot locate the end
+// of HTTP headers. Place it on the external side of a proxy that adds the
+// internal header. TLS, HTTP/2, and compressed or encoded header blocks are
+// invisible here. The port knob alone does not move stream reassembly.
+nocase;
+reassemble 3000;
+pattern subrequest = "\nx-middleware-subrequest:";
+filter {
+  if (proto != 6) decide pass;
+  if (dport != knob("port") ?? 3000) decide pass;
+  if (scan(payload, 4096) & subrequest) decide rst("next_subrequest", 0);
+  decide pass;
+}
